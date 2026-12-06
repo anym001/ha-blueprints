@@ -1,0 +1,145 @@
+blueprint:
+  name: Appliance cleaning reminder (cycle counter)
+  description: >-
+    Sends a push notification once a cycle counter reaches a threshold and
+    repeats it every X cycles. The notification has a "Cleaned" button that
+    resets the counter and clears the notification on all devices.
+
+
+    Requirements:
+
+    - A counter entity that is incremented once per cycle (e.g. by an
+    automation that watches the appliance's power or state).
+
+    - A notify action for the Home Assistant Companion App (mobile_app)
+    or a notify group of such devices. Buttons and clearing do not work
+    with other notify integrations.
+  domain: automation
+  source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/appliance_cleaning_reminder.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    counter_entity:
+      name: Counter
+      description: Counter that counts cycles since the last cleaning.
+      selector:
+        entity:
+          filter:
+            - domain: counter
+    device_name:
+      name: Appliance name
+      description: Used as the notification title.
+      selector:
+        text:
+    threshold:
+      name: First reminder at
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box
+          unit_of_measurement: cycles
+    interval:
+      name: Repeat every
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+          unit_of_measurement: cycles
+    max_cycles:
+      name: Last reminder at
+      description: 0 = keep reminding indefinitely.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 1000
+          mode: box
+          unit_of_measurement: cycles
+    notify_action:
+      name: Notify action
+      description: >-
+        A mobile_app notify action or a notify group of mobile_app devices,
+        e.g. notify.mobile_app_my_phone.
+      default: notify.notify
+      selector:
+        text:
+    message:
+      name: Message
+      description: "Notification text. {{ cycles }} is replaced by the current count."
+      default: "{{ cycles }} cycles reached – please clean!"
+      selector:
+        text:
+    button_title:
+      name: Button label
+      default: Cleaned ✓
+      selector:
+        text:
+
+trigger_variables:
+  counter_entity: !input counter_entity
+
+variables:
+  device_name: !input device_name
+  threshold: !input threshold
+  interval: !input interval
+  max_cycles: !input max_cycles
+  notify_action: !input notify_action
+  button_title: !input button_title
+  action_id: "CLEANED_{{ counter_entity | replace('.', '_') | upper }}"
+  tag: "clean_{{ counter_entity | replace('.', '_') }}"
+
+triggers:
+  - trigger: state
+    entity_id: !input counter_entity
+    to: null
+    id: counter
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: "CLEANED_{{ counter_entity | replace('.', '_') | upper }}"
+    id: cleaned
+
+conditions: []
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: counter
+          - condition: template
+            value_template: >-
+              {% set n = trigger.to_state.state | int(0) %}
+              {{ n >= threshold
+                 and (n - threshold) % interval == 0
+                 and (max_cycles | int == 0 or n <= max_cycles) }}
+        sequence:
+          - variables:
+              cycles: "{{ trigger.to_state.state | int(0) }}"
+              message: !input message
+          - action: "{{ notify_action }}"
+            data:
+              title: "{{ device_name }}"
+              message: "{{ message }}"
+              data:
+                tag: "{{ tag }}"
+                actions:
+                  - action: "{{ action_id }}"
+                    title: "{{ button_title }}"
+      - conditions:
+          - condition: trigger
+            id: cleaned
+        sequence:
+          - action: counter.reset
+            target:
+              entity_id: "{{ counter_entity }}"
+          - action: "{{ notify_action }}"
+            data:
+              message: clear_notification
+              data:
+                tag: "{{ tag }}"
+
+mode: queued
