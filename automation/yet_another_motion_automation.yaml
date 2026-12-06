@@ -29,6 +29,8 @@ blueprint:
      - Default scene when motion stops (optional)
      - “no motion blocker” with user choosable state (optional)
   domain: automation
+  homeassistant:
+    min_version: 2024.10.0
   source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/yet_another_motion_automation.yaml
   input:
     motion_entity:
@@ -177,12 +179,12 @@ variables:
   scene_no_motion: !input scene_no_motion
   motion_entity: !input motion_entity
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input motion_entity
     from: "off"
     to: "on"
-  - platform: state
+  - trigger: state
     entity_id: !input motion_entity
     from: "on"
     to: "off"
@@ -190,7 +192,7 @@ trigger:
       
 
 # All Conditions must be true
-condition:
+conditions:
    # Check if automation blocker exist or is in desired state, otherwise do not run
   - condition: or
     conditions:
@@ -203,7 +205,7 @@ condition:
     value_template: "{{ (trigger.to_state.state == 'off') or (elevation_check is none) or (state_attr('sun.sun', 'elevation') <= elevation_check | float(90)) }}"
 
 
-action:
+actions:
   - choose:
       # Trigger to state == "on"
       - conditions:
@@ -218,7 +220,9 @@ action:
                     after: !input time_scene_morning
                     before: !input time_scene_day
                 sequence:
-                  - scene: !input scene_morning
+                  - action: scene.turn_on
+                    target:
+                      entity_id: !input scene_morning
               # Day Scene              
               - conditions:
                   - "{{ scene_day != 'scene.none'}}"
@@ -226,7 +230,9 @@ action:
                     after: !input time_scene_day
                     before: !input time_scene_evening
                 sequence:
-                  - scene: !input scene_day
+                  - action: scene.turn_on
+                    target:
+                      entity_id: !input scene_day
               # Evening Scene              
               - conditions:
                   - "{{ scene_evening != 'scene.none'}}"
@@ -234,7 +240,9 @@ action:
                     after: !input time_scene_evening
                     before: !input time_scene_night
                 sequence:
-                  - scene: !input scene_evening
+                  - action: scene.turn_on
+                    target:
+                      entity_id: !input scene_evening
               # Night Scene              
               - conditions:
                   - "{{ scene_night != 'scene.none'}}"
@@ -242,10 +250,12 @@ action:
                     after: !input time_scene_night
                     before: !input time_scene_morning
                 sequence:
-                  - scene: !input scene_night
+                  - action: scene.turn_on
+                    target:
+                      entity_id: !input scene_night
             # If State -> "On" defaulting to turn light on
             default:
-              - service: light.turn_on
+              - action: light.turn_on
                 target: !input light_target
       # Trigger to state = "off"
       - conditions:
@@ -266,13 +276,17 @@ action:
                     after: !input time_scene_ambient_start
                     before: !input time_scene_ambient_end
                 sequence:
-                  - scene: !input scene_ambient
+                  - action: scene.turn_on
+                    target:
+                      entity_id: !input scene_ambient
               # Used if default no motion scene is set
               - conditions:
                   - "{{ scene_no_motion != 'scene.none' }}"
                 sequence:
-                  - scene: !input scene_no_motion
+                  - action: scene.turn_on
+                    target:
+                      entity_id: !input scene_no_motion
               # If State -> "off" default to turn lights off
             default:
-              - service: light.turn_off
+              - action: light.turn_off
                 target: !input light_target

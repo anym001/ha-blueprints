@@ -17,6 +17,10 @@ Reminds you to clean an appliance (dishwasher, washing machine, …) once a cycl
 
 ## Yet Another Motion Automation (Custom)
 
-Motion-activated lights with time-of-day scenes, ambient scene, sun elevation check and blockers. Customized fork of [YAMA by networkingcat](https://community.home-assistant.io/t/yama-yet-another-motion-automation-scenes-ambient-light-and-some-conditions/257062).
+Motion-activated lights with time-of-day scenes, ambient scene, sun elevation check and blockers. Customized fork of [YAMA by networkingcat](https://community.home-assistant.io/t/yama-yet-another-motion-automation-scenes-ambient-light-and-some-conditions/257062), updated to the current Home Assistant syntax (requires 2024.10+).
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Fyet_another_motion_automation.yaml)
+
+## License
+
+[MIT](LICENSE), except `automation/yet_another_motion_automation.yaml`, which is third-party work published without a license (see [LICENSE](LICENSE)).
