@@ -1,0 +1,22 @@
+version: 2
+updates:
+  # GitHub Actions: keep the pinned SHAs in the workflows fresh.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Home Assistant + yamllint used by CI. A Home Assistant bump arrives as a
+  # PR, so every blueprint is re-validated against the new release.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      python:
+        patterns:
+          - "*"

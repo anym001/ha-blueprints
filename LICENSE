@@ -20,9 +20,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----
-
-Exception: automation/yet_another_motion_automation.yaml is a modified fork of
-third-party work (YAMA by networkingcat, itself based on earlier community
-blueprints) that was published without a license. The MIT License above does
-not apply to that file; all rights remain with its original authors.

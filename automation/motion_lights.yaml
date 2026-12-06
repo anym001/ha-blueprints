@@ -1,37 +1,36 @@
 blueprint:
-  name: Yet Another Motion Automation (Custom)
-  description: >
-    # YAMA V10
+  name: Motion-activated lights and scenes
+  description: >-
+    Turns on lights or scenes when motion is detected and turns them off (or
+    activates an ambient/default scene) after a configurable wait time.
 
 
-    Customized fork of YAMA by networkingcat:
-    https://gist.github.com/networkingcat
+    Features:
+
+    - Triggers on anything that switches between "on" and "off"
+    (motion sensor, group, door contact, ...)
+
+    - Wait time before turning off
+
+    - Only run if a blocker entity is in the desired state (optional)
+
+    - Sun elevation check (optional)
+
+    - Four scenes for different times of day (optional)
+
+    - Ambient scene within a time frame when motion stops (optional)
+
+    - Default scene when motion stops (optional)
+
+    - "No motion" blocker with selectable state (optional)
 
 
-    Turn on lights or scenes when motion is detected.
-    
-    Four different scenes can be defined depending on time of day.
-    
-    
-    For Details see this forum post:
-    
-    https://community.home-assistant.io/t/yama-yet-another-motion-automation-scenes-ambient-light-and-some-conditions/257062?u=networkingcat
-    
-    
-    Capabilitys:
-
-     - Trigger on motion (in fact can be triggered by anything that switches between “on” and off")
-     - Wait time for turning off
-     - Only run if entity is in desired state (optional)
-     - Sun elevation check (optional)
-     - 4 Scenes for different times of day (optional)
-     - Ambient support with time frame (optional)
-     - Default scene when motion stops (optional)
-     - “no motion blocker” with user choosable state (optional)
+    Based on YAMA (Yet Another Motion Automation) by networkingcat:
+    https://community.home-assistant.io/t/yama-yet-another-motion-automation-scenes-ambient-light-and-some-conditions/257062
   domain: automation
   homeassistant:
     min_version: 2024.10.0
-  source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/yet_another_motion_automation.yaml
+  source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/motion_lights.yaml
   input:
     motion_entity:
       name: Motion Sensor
@@ -52,7 +51,7 @@ blueprint:
         number:
           min: 0
           max: 3600
-          unit_of_measurement: seconds            
+          unit_of_measurement: seconds
     automation_blocker:
       name: Automation Blocker (Optional)
       description: Only run if this boolean is in desired state (see next input)
@@ -64,7 +63,7 @@ blueprint:
       description: Desired state of automation blocker, choose on for on and off for off
       default: false
       selector:
-        boolean: 
+        boolean:
     no_motion_blocker:
       name: No Motion Blocker (Optional)
       description: No motion sequence is not run if this boolean is in desired state (see next input)
@@ -76,7 +75,7 @@ blueprint:
       description: Desired state of no motion blocker, choose on for on and off for off
       default: false
       selector:
-        boolean:         
+        boolean:
     elevation_check:
       name: Sun elevation check (Optional)
       description: This is the angle between the sun and the horizon. Negative values mean the sun is BELOW the horizon.
@@ -172,7 +171,7 @@ variables:
   scene_evening: !input scene_evening
   scene_night: !input scene_night
   automation_blocker: !input automation_blocker
-  automation_blocker_boolean : !input automation_blocker_boolean
+  automation_blocker_boolean: !input automation_blocker_boolean
   no_motion_blocker: !input no_motion_blocker
   no_motion_blocker_boolean: !input no_motion_blocker_boolean
   elevation_check: !input elevation_check
@@ -189,11 +188,11 @@ triggers:
     from: "on"
     to: "off"
     for: !input no_motion_wait
-      
+
 
 # All Conditions must be true
 conditions:
-   # Check if automation blocker exist or is in desired state, otherwise do not run
+  # Check if automation blocker exist or is in desired state, otherwise do not run
   - condition: or
     conditions:
       - "{{ automation_blocker is none }}"
@@ -202,7 +201,10 @@ conditions:
       - "{{ trigger.to_state.state == 'off' }}"
   # Check if elevation input exist or is below desired value, otherwise do not run
   - condition: template
-    value_template: "{{ (trigger.to_state.state == 'off') or (elevation_check is none) or (state_attr('sun.sun', 'elevation') <= elevation_check | float(90)) }}"
+    value_template: >-
+      {{ (trigger.to_state.state == 'off')
+         or (elevation_check is none)
+         or (state_attr('sun.sun', 'elevation') <= elevation_check | float(90)) }}
 
 
 actions:
@@ -210,7 +212,7 @@ actions:
       # Trigger to state == "on"
       - conditions:
           - condition: template
-            value_template: "{{ trigger.to_state.state == 'on' }}" 
+            value_template: "{{ trigger.to_state.state == 'on' }}"
         sequence:
           - choose:
               # Morning Scene
@@ -223,7 +225,7 @@ actions:
                   - action: scene.turn_on
                     target:
                       entity_id: !input scene_morning
-              # Day Scene              
+              # Day Scene
               - conditions:
                   - "{{ scene_day != 'scene.none'}}"
                   - condition: time
@@ -233,7 +235,7 @@ actions:
                   - action: scene.turn_on
                     target:
                       entity_id: !input scene_day
-              # Evening Scene              
+              # Evening Scene
               - conditions:
                   - "{{ scene_evening != 'scene.none'}}"
                   - condition: time
@@ -243,7 +245,7 @@ actions:
                   - action: scene.turn_on
                     target:
                       entity_id: !input scene_evening
-              # Night Scene              
+              # Night Scene
               - conditions:
                   - "{{ scene_night != 'scene.none'}}"
                   - condition: time
@@ -261,13 +263,13 @@ actions:
       - conditions:
           - condition: template
             value_template: "{{ trigger.to_state.state == 'off' }}"
-          # Check if no motion blocker exist or in in desired state, otherwise do not run any no motion action            
+          # Check if no motion blocker exist or in in desired state, otherwise do not run any no motion action
           - condition: or
             conditions:
               - "{{ no_motion_blocker is none }}"
               - "{{ no_motion_blocker_boolean and states[no_motion_blocker].state == 'off' }}"
               - "{{ not no_motion_blocker_boolean and states[no_motion_blocker].state == 'on' }}"
-        sequence:          
+        sequence:
           - choose:
               # Used if ambient scene is true and in ambient scene time frame
               - conditions:
@@ -286,7 +288,7 @@ actions:
                   - action: scene.turn_on
                     target:
                       entity_id: !input scene_no_motion
-              # If State -> "off" default to turn lights off
+            # If State -> "off" default to turn lights off
             default:
               - action: light.turn_off
                 target: !input light_target
