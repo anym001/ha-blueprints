@@ -1,0 +1,45 @@
+name: Validate
+
+on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Supersede an in-flight run on the same PR; never cancel a run on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: "Lint and validate blueprints"
+    runs-on: "ubuntu-latest"
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Read-only job — no git operation after checkout needs the token.
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      # Single source of truth for the versions: requirements.txt (bumped by
+      # Dependabot), so CI always validates against the pinned Home Assistant.
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      - name: yamllint
+        run: yamllint --format github .
+
+      - name: Validate blueprints against Home Assistant schemas
+        run: python tools/validate.py
