@@ -1,30 +1,42 @@
-"""Validate Home Assistant blueprints against Home Assistant's own schemas.
+"""Validate the blueprints in this repository.
 
-For every blueprint under automation/ and script/ this checks that:
+This script is the single source of truth for the repository's blueprint rules;
+CLAUDE.md deliberately does not repeat them. Run it locally and in CI:
 
-1. the file loads with Home Assistant's YAML loader (including !input tags);
-2. the blueprint metadata and inputs pass Home Assistant's blueprint schema
-   (name, domain, selectors, defaults, min_version, ...);
-3. the folder matches the blueprint domain;
-4. every !input reference is declared, and every declared input is used;
-5. the blueprint name is at most MAX_NAME_LENGTH characters;
-6. with every input filled in (its default, or a placeholder derived from its
-   selector), the result passes the automation/script config schema
-   (triggers, conditions, actions, mode, ...).
+    python tools/validate.py [FILE ...]   (default: all blueprints)
 
-Step 6 is a static schema check: it catches structural errors and typos in
-keys, but not integration-specific problems such as unknown entity IDs.
+Checks, per blueprint file:
 
-Usage: python tools/validate.py [FILE ...]   (default: all blueprints)
+1. Home Assistant can load it (YAML incl. !input tags) and it passes Home
+   Assistant's blueprint schema (metadata, selectors, defaults, min_version).
+2. The folder matches the blueprint domain.
+3. Repository metadata rules: description, homeassistant.min_version, the
+   canonical source_url, and a short name (MAX_NAME_LENGTH).
+4. Every input has a name and a selector; every !input reference is declared
+   and every declared input is used.
+5. No legacy syntax that Home Assistant still accepts but no longer documents
+   (LEGACY_* below). Extend these lists when Home Assistant deprecates more.
+6. With every input filled in (its default, or a placeholder derived from its
+   selector), the result passes Home Assistant's automation/script config
+   schema. This is static: it does not catch unknown entity IDs or runtime
+   template errors.
+7. README.md links the blueprint with an import badge.
+
+Home Assistant references:
+- https://www.home-assistant.io/docs/blueprint/schema/
+- https://www.home-assistant.io/docs/blueprint/selectors/
+- https://www.home-assistant.io/docs/automation/yaml/
 """
 
 from __future__ import annotations
 
 import asyncio
+import copy
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from homeassistant.components.automation.config import (
     AUTOMATION_BLUEPRINT_SCHEMA,
@@ -44,15 +56,28 @@ from homeassistant.util.yaml.objects import Input
 import voluptuous as vol  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+README = ROOT / "README.md"
+SOURCE_URL_BASE = "https://github.com/anym001/ha-blueprints/blob/main"
 
-# Repository conventions (see CLAUDE.md). The blueprint name is the default
-# name of every automation created from it and is shown in lists, so keep it short.
+# The blueprint name is the default name of every automation created from it
+# and is shown in lists, so keep it short.
 MAX_NAME_LENGTH = 40
 
 DOMAINS: dict[str, tuple[Any, Any]] = {
     "automation": (AUTOMATION_BLUEPRINT_SCHEMA, AUTOMATION_SCHEMA),
     "script": (BLUEPRINT_SCHEMA, SCRIPT_ENTITY_SCHEMA),
 }
+
+# Legacy syntax: still accepted by Home Assistant, replaced in its docs.
+LEGACY_TOP_LEVEL = {"trigger": "triggers", "condition": "conditions", "action": "actions"}
+LEGACY_KEYS = {
+    "service": "action",
+    "service_template": "action",
+    "data_template": "data",
+}
+# Keys whose values are free-form data, not automation syntax.
+DATA_KEYS = {"data", "data_template", "event_data", "variables", "trigger_variables", "target", "metadata"}
+TRIGGER_LIST_KEYS = {"triggers", "trigger", "wait_for_trigger"}
 
 
 def find_inputs(node: Any) -> set[str]:
@@ -64,6 +89,28 @@ def find_inputs(node: Any) -> set[str]:
     if isinstance(node, list):
         return set().union(*(find_inputs(v) for v in node), set())
     return set()
+
+
+def find_legacy_syntax(node: Any, path: str = "", parent_key: str = "") -> list[str]:
+    """Return legacy-syntax findings in an automation/script body."""
+    found: list[str] = []
+    if isinstance(node, list):
+        for i, item in enumerate(node):
+            item_path = f"{path}[{i}]"
+            if parent_key in TRIGGER_LIST_KEYS and isinstance(item, dict) and "platform" in item:
+                found.append(f"{item_path}: use 'trigger: {item['platform']}' instead of 'platform:'")
+            found += find_legacy_syntax(item, item_path, parent_key)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            key_path = f"{path}.{key}" if path else str(key)
+            if key in DATA_KEYS:
+                continue
+            if key in LEGACY_KEYS:
+                found.append(f"{key_path}: use '{LEGACY_KEYS[key]}:' instead of '{key}:'")
+            elif key == "scene" and isinstance(value, (str, Input)):
+                found.append(f"{key_path}: use 'action: scene.turn_on' instead of the 'scene:' shorthand")
+            found += find_legacy_syntax(value, key_path, key)
+    return found
 
 
 def placeholder(spec: dict[str, Any] | None) -> Any:
@@ -97,6 +144,56 @@ def placeholder(spec: dict[str, Any] | None) -> Any:
     return "ci_placeholder"
 
 
+def check_metadata(blueprint: Blueprint, domain: str, path: Path) -> list[str]:
+    """Repository rules for blueprint metadata."""
+    errors: list[str] = []
+    meta = blueprint.metadata
+    if len(blueprint.name) > MAX_NAME_LENGTH:
+        errors.append(f"name {blueprint.name!r} is {len(blueprint.name)} characters (max {MAX_NAME_LENGTH})")
+    if not str(meta.get("description") or "").strip():
+        errors.append("description is missing")
+    if not (meta.get("homeassistant") or {}).get("min_version"):
+        errors.append("homeassistant.min_version is missing")
+    expected = f"{SOURCE_URL_BASE}/{domain}/{path.name}"
+    if meta.get("source_url") != expected:
+        errors.append(f"source_url must be {expected}")
+    return errors
+
+
+def check_inputs(blueprint: Blueprint, body: dict[str, Any]) -> list[str]:
+    """Every input is labelled, has a selector, and is actually used."""
+    errors: list[str] = []
+    for name, spec in blueprint.inputs.items():
+        spec = spec or {}
+        missing = [key for key in ("name", "selector") if key not in spec]
+        if missing:
+            errors.append(f"input {name!r} has no {' / '.join(missing)}")
+    declared = set(blueprint.inputs)
+    used = find_inputs(body)
+    errors += [f"!input {name!r} is used but not declared" for name in sorted(used - declared)]
+    errors += [f"input {name!r} is declared but never used" for name in sorted(declared - used)]
+    return errors
+
+
+def check_legacy(body: dict[str, Any], domain: str) -> list[str]:
+    errors: list[str] = []
+    if domain == "automation":
+        errors += [
+            f"use '{new}:' instead of top-level '{old}:'" for old, new in LEGACY_TOP_LEVEL.items() if old in body
+        ]
+    errors += find_legacy_syntax(body)
+    return errors
+
+
+def check_readme(domain: str, path: Path) -> list[str]:
+    if not path.is_relative_to(ROOT) or not README.exists():
+        return []
+    url = quote(f"{SOURCE_URL_BASE}/{domain}/{path.name}", safe="")
+    if f"blueprint_url={url}" not in README.read_text(encoding="utf-8"):
+        return ["README.md has no import badge for this blueprint"]
+    return []
+
+
 def validate(path: Path) -> list[str]:
     """Return a list of problems found in one blueprint file."""
     try:
@@ -114,28 +211,27 @@ def validate(path: Path) -> list[str]:
     if path.parent.name != domain:
         return [f"blueprint domain is {domain!r} but the file is in {path.parent.name}/"]
 
+    # Home Assistant's schema normalises legacy keys in place, so keep the body
+    # exactly as written for the legacy-syntax check.
+    body = copy.deepcopy({k: v for k, v in data.items() if k != "blueprint"})
     try:
         blueprint = Blueprint(data, path=str(path), expected_domain=domain, schema=blueprint_schema)
     except HomeAssistantError as err:
         return [f"blueprint schema: {err}"]
+    errors = check_metadata(blueprint, domain, path)
+    input_errors = check_inputs(blueprint, body)
+    errors += input_errors
+    errors += check_legacy(body, domain)
+    errors += check_readme(domain, path)
 
-    errors: list[str] = []
-    if len(blueprint.name) > MAX_NAME_LENGTH:
-        errors.append(f"name {blueprint.name!r} is {len(blueprint.name)} characters (max {MAX_NAME_LENGTH})")
-
-    declared = set(blueprint.inputs)
-    used = find_inputs({k: v for k, v in data.items() if k != "blueprint"})
-    errors += [f"!input {name!r} is used but not declared" for name in sorted(used - declared)]
-    errors += [f"input {name!r} is declared but never used" for name in sorted(declared - used)]
-    if errors:
-        return errors
-
-    inputs = {name: placeholder(spec) for name, spec in blueprint.inputs.items()}
-    config = yaml_util.substitute({k: v for k, v in data.items() if k != "blueprint"}, inputs)
-    try:
-        config_schema(config)
-    except vol.Invalid as err:
-        errors.append(f"{domain} schema: {vol.humanize.humanize_error(config, err)}")
+    # Substitution needs every !input to be declared.
+    if not any("!input" in e for e in input_errors):
+        inputs = {name: placeholder(spec) for name, spec in blueprint.inputs.items()}
+        config = yaml_util.substitute(body, inputs)
+        try:
+            config_schema(config)
+        except vol.Invalid as err:
+            errors.append(f"{domain} schema: {vol.humanize.humanize_error(config, err)}")
     return errors
 
 
