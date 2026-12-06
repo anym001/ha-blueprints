@@ -1,5 +1,5 @@
 blueprint:
-  name: Appliance cleaning reminder (cycle counter)
+  name: Appliance cleaning reminder
   description: >-
     Sends a push notification once a cycle counter reaches a threshold and
     repeats it every X cycles. The notification has a "Cleaned" button that
