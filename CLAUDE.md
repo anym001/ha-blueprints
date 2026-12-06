@@ -29,7 +29,7 @@ python tools/validate.py          # or: python tools/validate.py automation/<fil
 
 `tools/validate.py` checks: Home Assistant YAML loading (`!input`), the blueprint schema
 (metadata, selectors, `min_version`), folder ↔ domain, that every `!input` is
-declared and every declared input is used, and — with defaults or selector-based
+declared and every declared input is used, the name length (max 40), and — with defaults or selector-based
 placeholders substituted — the automation config schema. It is a static check: it
 does not catch wrong entity IDs or runtime template errors. Test behaviour in a
 real Home Assistant instance before merging.
@@ -46,6 +46,10 @@ real Home Assistant instance before merging.
 - **Current syntax only:** `triggers:` / `conditions:` / `actions:`,
   `trigger: <platform>`, `action: <domain.service>` (never `platform:` or
   `service:`), `scene.turn_on` instead of the `scene:` shorthand.
+- **Name:** short and descriptive, max 40 characters (enforced by
+  `tools/validate.py`) — it becomes the default name of every automation
+  created from the blueprint. No suffixes or implementation details in
+  parentheses; put those in the description.
 - **Required metadata:** `name`, `description` (what it does + requirements),
   `domain`, `homeassistant.min_version` (lowest version the syntax needs), and
   `source_url` pointing at

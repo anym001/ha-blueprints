@@ -7,11 +7,12 @@ For every blueprint under automation/ and script/ this checks that:
    (name, domain, selectors, defaults, min_version, ...);
 3. the folder matches the blueprint domain;
 4. every !input reference is declared, and every declared input is used;
-5. with every input filled in (its default, or a placeholder derived from its
+5. the blueprint name is at most MAX_NAME_LENGTH characters;
+6. with every input filled in (its default, or a placeholder derived from its
    selector), the result passes the automation/script config schema
    (triggers, conditions, actions, mode, ...).
 
-Step 5 is a static schema check: it catches structural errors and typos in
+Step 6 is a static schema check: it catches structural errors and typos in
 keys, but not integration-specific problems such as unknown entity IDs.
 
 Usage: python tools/validate.py [FILE ...]   (default: all blueprints)
@@ -43,6 +44,10 @@ from homeassistant.util.yaml.objects import Input
 import voluptuous as vol  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# Repository conventions (see CLAUDE.md). The blueprint name is the default
+# name of every automation created from it and is shown in lists, so keep it short.
+MAX_NAME_LENGTH = 40
 
 DOMAINS: dict[str, tuple[Any, Any]] = {
     "automation": (AUTOMATION_BLUEPRINT_SCHEMA, AUTOMATION_SCHEMA),
@@ -115,6 +120,9 @@ def validate(path: Path) -> list[str]:
         return [f"blueprint schema: {err}"]
 
     errors: list[str] = []
+    if len(blueprint.name) > MAX_NAME_LENGTH:
+        errors.append(f"name {blueprint.name!r} is {len(blueprint.name)} characters (max {MAX_NAME_LENGTH})")
+
     declared = set(blueprint.inputs)
     used = find_inputs({k: v for k, v in data.items() if k != "blueprint"})
     errors += [f"!input {name!r} is used but not declared" for name in sorted(used - declared)]
