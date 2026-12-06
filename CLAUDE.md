@@ -7,14 +7,13 @@ alike. End-user documentation is in [`README.md`](README.md).
 
 A collection of Home Assistant blueprints, meant to be imported by anyone via the
 GitHub URL or the "Import blueprint" badge in the README. Every blueprint is
-validated in CI against Home Assistant's own schemas.
+validated in CI against Home Assistant's own schemas and the repository's rules.
 
 ## Layout
 
-- `automation/` — automation blueprints (`blueprint.domain: automation`)
-- `script/` — script blueprints (`blueprint.domain: script`), if any; the folder
-  name must equal the blueprint domain
-- `tools/validate.py` — blueprint validator used locally and in CI
+- `automation/` — automation blueprints; `script/` — script blueprints, if any.
+  The folder name must equal the blueprint domain.
+- `tools/validate.py` — blueprint validator, used locally and in CI
 - `.github/workflows/validate.yml` — CI: yamllint + `tools/validate.py`
 - `requirements.txt` — pinned `homeassistant` + `yamllint`; Dependabot bumps them,
   so every Home Assistant release re-validates all blueprints
@@ -22,58 +21,44 @@ validated in CI against Home Assistant's own schemas.
 ## Commands
 
 ```bash
-pip install -r requirements.txt   # Python 3.14 (required by homeassistant)
+pip install -r requirements.txt   # Python version: see homeassistant's requirement
 yamllint .
 python tools/validate.py          # or: python tools/validate.py automation/<file>.yaml
 ```
 
-`tools/validate.py` checks: Home Assistant YAML loading (`!input`), the blueprint schema
-(metadata, selectors, `min_version`), folder ↔ domain, that every `!input` is
-declared and every declared input is used, the name length (max 40), and — with defaults or selector-based
-placeholders substituted — the automation config schema. It is a static check: it
-does not catch wrong entity IDs or runtime template errors. Test behaviour in a
-real Home Assistant instance before merging.
+## Rules live in the validator
 
-## Blueprint conventions
+`tools/validate.py` is the single source of truth for technical rules (syntax,
+required metadata, naming, inputs, README badges). Its docstring lists what it
+checks. Don't restate those rules here — they go stale:
 
-- **English everywhere** — names, descriptions, input labels, defaults, comments,
-  commits, PRs.
+- A rule that can be checked belongs in `tools/validate.py`, with a negative
+  test run before committing (a deliberately broken blueprint must fail).
+- When Home Assistant deprecates syntax, extend the validator, then fix the
+  blueprints until CI is green.
+- For Home Assistant syntax and features, follow the official docs:
+  [blueprint schema](https://www.home-assistant.io/docs/blueprint/schema/),
+  [selectors](https://www.home-assistant.io/docs/blueprint/selectors/),
+  [automation YAML](https://www.home-assistant.io/docs/automation/yaml/),
+  [templating](https://www.home-assistant.io/docs/configuration/templating/).
+
+The validator is static: it does not catch wrong entity IDs or runtime template
+errors. Test behaviour in a real Home Assistant instance before merging.
+
+## Principles (not machine-checkable)
+
+- **English everywhere** — blueprints, docs, commits, PRs.
 - **Generic, not personal.** Blueprints may start from a personal use case, but
-  must not contain personal entity IDs, device names, notify services, people,
-  or language-specific defaults. Anything user-specific becomes an `input` with a
-  sensible generic default (e.g. message text and button labels are inputs, so
-  users can localise them).
-- **Current syntax only:** `triggers:` / `conditions:` / `actions:`,
-  `trigger: <platform>`, `action: <domain.service>` (never `platform:` or
-  `service:`), `scene.turn_on` instead of the `scene:` shorthand.
-- **Name:** short and descriptive, max 40 characters (enforced by
-  `tools/validate.py`) — it becomes the default name of every automation
-  created from the blueprint. No suffixes or implementation details in
-  parentheses; put those in the description.
-- **Required metadata:** `name`, `description` (what it does + requirements),
-  `domain`, `homeassistant.min_version` (lowest version the syntax needs), and
-  `source_url` pointing at
-  `https://github.com/anym001/ha-blueprints/blob/main/<domain>/<file>.yaml`.
-- **File names:** `snake_case.yaml`, describing the function, not a brand or
-  person. Renaming a file changes `source_url` — note it in the PR.
-- **Inputs:** every input has `name`, a `selector`, and a `default` unless it is
-  genuinely required. Prefer `entity` selectors with a domain `filter`.
-- **Templates:** use `| int(0)` / `| float(0)` defaults; guard against
-  `unknown`/`unavailable` states where a trigger can see them.
-- **Notifications with actions:** derive action IDs and tags from an input (e.g.
-  the entity ID) so several instances of the same blueprint never collide.
-- **Third-party origins:** if a blueprint is based on someone else's work, credit
-  the original author with a link in the blueprint description and under
-  "Credits" in the README.
-
-## When adding or changing a blueprint
-
-1. Add/modify the file in `<domain>/`.
-2. `yamllint .` and `python tools/validate.py` must pass.
-3. Update `README.md`: table row, section with description, requirements, and
-   the import badge (URL-encoded `blob/main` URL of the file).
-4. Breaking input changes (renamed/removed inputs) break existing automations
-   on re-import — avoid them, or call them out in the PR description.
+  contain no personal entity IDs, device names, notify services, people or
+  language-specific texts. Anything user-specific becomes an input with a
+  sensible generic default, so users can adapt and localise it.
+- **Several instances must coexist.** Anything global (notification action IDs,
+  tags, helper names) is derived from an input, never hard-coded.
+- **Don't break existing users.** Renamed or removed inputs and renamed files
+  (new `source_url`) break automations on re-import — avoid them, or call them
+  out in the PR description.
+- **Credit third-party work** in the blueprint description and under "Credits"
+  in the README.
 
 ## Git workflow
 

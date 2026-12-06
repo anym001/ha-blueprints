@@ -40,7 +40,7 @@ entities. Requires Home Assistant 2024.10 or newer.
 ## Development
 
 ```bash
-pip install -r requirements.txt   # Python 3.14
+pip install -r requirements.txt   # needs the Python version homeassistant requires
 yamllint .
 python tools/validate.py
 ```
