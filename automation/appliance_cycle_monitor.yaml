@@ -1,0 +1,361 @@
+blueprint:
+  name: Appliance cycle monitor
+  description: >-
+    Tracks the cycle of an appliance (washing machine, dryer, dishwasher, …)
+    from its power draw and runs your own actions when it starts, enters an
+    optional finishing phase (e.g. drying or anti-crease) and finishes.
+
+
+    The current state is kept in a dropdown helper (`input_select`), which
+    survives restarts and can be shown on a dashboard. The helper must contain
+    the three options configured under "Status".
+
+
+    There is no built-in notification: add your own actions (notify, TTS, …)
+    with any conditions you like, e.g. only notify people who are not home.
+    In those actions you can use the variables `appliance_name`, `event`
+    (`start`, `phase` or `end`) and `power` (current power in W).
+  domain: automation
+  source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/appliance_cycle_monitor.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    appliance:
+      name: Appliance
+      icon: mdi:washing-machine
+      input:
+        appliance_name:
+          name: Appliance name
+          description: Available as `appliance_name` in your actions.
+          selector:
+            text:
+        power_sensor:
+          name: Power sensor
+          description: Sensor that measures the appliance's power draw in W.
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: power
+        status_helper:
+          name: Status helper
+          description: Dropdown helper (input_select) that holds the cycle state.
+          selector:
+            entity:
+              filter:
+                - domain: input_select
+
+    start_settings:
+      name: Start
+      icon: mdi:play
+      input:
+        start_power:
+          name: Start above
+          description: The cycle starts when the power stays above this value.
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
+        start_delay:
+          name: Start after
+          description: How long the power must stay above the start value.
+          default:
+            seconds: 30
+          selector:
+            duration:
+        start_fast_power:
+          name: Quick start above (optional)
+          description: >-
+            Second, faster start condition: a clearly higher power for a short
+            time (e.g. the heater switching on). 0 = disabled.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
+        start_fast_delay:
+          name: Quick start after
+          default:
+            seconds: 3
+          selector:
+            duration:
+        dead_zone:
+          name: Ignore drops after start for
+          description: >-
+            Power drops during this time after the start don't count as
+            finishing phase or end, e.g. while the washing machine heats or
+            soaks.
+          default:
+            minutes: 0
+          selector:
+            duration:
+        counters:
+          name: Counters to increment on start (optional)
+          description: E.g. a total cycle counter and one for cleaning reminders.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: counter
+        start_actions:
+          name: Start actions (optional)
+          default: []
+          selector:
+            action:
+
+    phase_settings:
+      name: Finishing phase (optional)
+      icon: mdi:timer-sand
+      collapsed: true
+      input:
+        phase_enabled:
+          name: Use a finishing phase
+          description: E.g. drying (dishwasher) or anti-crease (dryer).
+          default: false
+          selector:
+            boolean:
+        phase_power:
+          name: Phase below
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
+        phase_delay:
+          name: Phase after
+          description: How long the power must stay below the phase value.
+          default:
+            minutes: 1
+          selector:
+            duration:
+        phase_max_duration:
+          name: End phase after (optional)
+          description: >-
+            Ends the cycle this long after the finishing phase started,
+            whatever the power does. Useful when short power spikes during
+            drying (fan, pump, door opener) keep resetting the end delay.
+            0 = disabled.
+          default:
+            minutes: 0
+          selector:
+            duration:
+        phase_actions:
+          name: Phase actions (optional)
+          default: []
+          selector:
+            action:
+
+    end_settings:
+      name: End
+      icon: mdi:stop
+      input:
+        end_power:
+          name: End below
+          default: 5
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
+        end_delay:
+          name: End after
+          description: >-
+            How long the power must stay below the end value. Can be long, e.g.
+            45 minutes for a dishwasher that dries without power.
+          default:
+            minutes: 3
+          selector:
+            duration:
+        end_fast_power:
+          name: Quick end below (optional)
+          description: >-
+            Second, faster end condition: a clearly lower power for a short
+            time (e.g. the appliance switched itself off). 0 = disabled.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
+        end_fast_delay:
+          name: Quick end after
+          default:
+            seconds: 30
+          selector:
+            duration:
+        end_actions:
+          name: End actions (optional)
+          default: []
+          selector:
+            action:
+
+    status_settings:
+      name: Status
+      icon: mdi:list-status
+      collapsed: true
+      input:
+        status_idle:
+          name: Idle option
+          description: Option set when the cycle ends.
+          default: "off"
+          selector:
+            text:
+        status_running:
+          name: Running option
+          default: running
+          selector:
+            text:
+        status_phase:
+          name: Finishing phase option
+          default: finishing
+          selector:
+            text:
+
+variables:
+  appliance_name: !input appliance_name
+  power_sensor: !input power_sensor
+  status_helper: !input status_helper
+  counters: !input counters
+  phase_enabled: !input phase_enabled
+  status_idle: !input status_idle
+  status_running: !input status_running
+  status_phase: !input status_phase
+  start_fast_power: !input start_fast_power
+  end_fast_power: !input end_fast_power
+  phase_max_duration: !input phase_max_duration
+  phase_max_seconds: >-
+    {% set d = phase_max_duration %}
+    {{ (d.days | default(0)) * 86400 + (d.hours | default(0)) * 3600
+       + (d.minutes | default(0)) * 60 + (d.seconds | default(0)) }}
+  power: "{{ states(power_sensor) | float(0) }}"
+  # Quick and phase-timeout triggers report the same event as the regular ones.
+  event: "{{ trigger.id.split('_')[0] }}"
+
+# Start and end each have a regular and an optional quick trigger. Whichever
+# fires first wins; the status checks below make the second one a no-op.
+triggers:
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input start_power
+    for: !input start_delay
+    id: start
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input start_fast_power
+    for: !input start_fast_delay
+    id: start_fast
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    below: !input phase_power
+    for: !input phase_delay
+    id: phase
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    below: !input end_power
+    for: !input end_delay
+    id: end
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    below: !input end_fast_power
+    for: !input end_fast_delay
+    id: end_fast
+  # Ends the cycle once the status has been in the finishing phase long
+  # enough. The status doesn't change on power spikes, so they can't reset it.
+  - trigger: state
+    entity_id: !input status_helper
+    to: !input status_phase
+    for: !input phase_max_duration
+    id: end_phase
+
+conditions: []
+
+actions:
+  - choose:
+      # Start: from any state except running/phase, so a status left over
+      # from an interrupted cycle (e.g. a restart) never blocks the next one.
+      - conditions:
+          - condition: trigger
+            id:
+              - start
+              - start_fast
+          - condition: template
+            value_template: "{{ trigger.id == 'start' or start_fast_power | float(0) > 0 }}"
+          - condition: template
+            value_template: "{{ states(status_helper) not in [status_running, status_phase] }}"
+        sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: !input status_helper
+            data:
+              option: "{{ status_running }}"
+          - if:
+              - condition: template
+                value_template: "{{ counters | length > 0 }}"
+            then:
+              - action: counter.increment
+                target:
+                  entity_id: "{{ counters }}"
+          - sequence: !input start_actions
+
+      - conditions:
+          - condition: trigger
+            id: phase
+          - condition: template
+            value_template: "{{ phase_enabled }}"
+          - condition: state
+            entity_id: !input status_helper
+            state: !input status_running
+            for: !input dead_zone
+        sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: !input status_helper
+            data:
+              option: "{{ status_phase }}"
+          - sequence: !input phase_actions
+
+      - conditions:
+          - condition: trigger
+            id:
+              - end
+              - end_fast
+              - end_phase
+          - condition: template
+            value_template: >-
+              {{ trigger.id == 'end'
+                 or (trigger.id == 'end_fast' and end_fast_power | float(0) > 0)
+                 or (trigger.id == 'end_phase' and phase_max_seconds | int(0) > 0) }}
+          - condition: or
+            conditions:
+              - condition: state
+                entity_id: !input status_helper
+                state: !input status_running
+                for: !input dead_zone
+              - condition: state
+                entity_id: !input status_helper
+                state: !input status_phase
+        sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: !input status_helper
+            data:
+              option: "{{ status_idle }}"
+          - sequence: !input end_actions
+
+mode: queued
+max: 10

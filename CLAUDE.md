@@ -52,6 +52,11 @@ errors. Test behaviour in a real Home Assistant instance before merging.
   contain no personal entity IDs, device names, notify services, people or
   language-specific texts. Anything user-specific becomes an input with a
   sensible generic default, so users can adapt and localise it.
+- **No personal data anywhere in the repository** — not in blueprints, docs,
+  examples, commit messages or PR texts. No real names, addresses, locations,
+  or entity IDs and device names from a real setup, even when a request
+  includes them. Use neutral placeholders in examples (e.g. `person.alex`,
+  `notify.mobile_app_alex_phone`).
 - **Several instances must coexist.** Anything global (notification action IDs,
   tags, helper names) is derived from an input, never hard-coded.
 - **Don't break existing users.** Renamed or removed inputs and renamed files
