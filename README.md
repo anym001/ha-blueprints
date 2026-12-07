@@ -35,6 +35,10 @@ Start and end each have an optional **quick** variant as a safeguard: a clearly 
 power (or lower end power) with a much shorter delay, e.g. start above 10 W for 40 s *or* above
 120 W for 3 s. Whichever fires first wins; the other is ignored.
 
+If the appliance draws short power spikes during the finishing phase (fan, pump, automatic door
+opener), each spike restarts the end delay. Set **End phase after** to end the cycle a fixed time
+after the phase started instead, e.g. 45 minutes of drying for a dishwasher.
+
 **Custom actions:** there is no built-in notification, so you decide who gets what and when. The
 variables `appliance_name`, `event` (`start` / `phase` / `end`) and `power` are available.
 Example — on start, notify a person only if they are not home:

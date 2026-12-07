@@ -139,6 +139,17 @@ blueprint:
             minutes: 1
           selector:
             duration:
+        phase_max_duration:
+          name: End phase after (optional)
+          description: >-
+            Ends the cycle this long after the finishing phase started,
+            whatever the power does. Useful when short power spikes during
+            drying (fan, pump, door opener) keep resetting the end delay.
+            0 = disabled.
+          default:
+            minutes: 0
+          selector:
+            duration:
         phase_actions:
           name: Phase actions (optional)
           default: []
@@ -226,9 +237,14 @@ variables:
   status_phase: !input status_phase
   start_fast_power: !input start_fast_power
   end_fast_power: !input end_fast_power
+  phase_max_duration: !input phase_max_duration
+  phase_max_seconds: >-
+    {% set d = phase_max_duration %}
+    {{ (d.days | default(0)) * 86400 + (d.hours | default(0)) * 3600
+       + (d.minutes | default(0)) * 60 + (d.seconds | default(0)) }}
   power: "{{ states(power_sensor) | float(0) }}"
-  # Quick triggers report the same event as the regular ones.
-  event: "{{ trigger.id | replace('_fast', '') }}"
+  # Quick and phase-timeout triggers report the same event as the regular ones.
+  event: "{{ trigger.id.split('_')[0] }}"
 
 # Start and end each have a regular and an optional quick trigger. Whichever
 # fires first wins; the status checks below make the second one a no-op.
@@ -258,6 +274,13 @@ triggers:
     below: !input end_fast_power
     for: !input end_fast_delay
     id: end_fast
+  # Ends the cycle once the status has been in the finishing phase long
+  # enough. The status doesn't change on power spikes, so they can't reset it.
+  - trigger: state
+    entity_id: !input status_helper
+    to: !input status_phase
+    for: !input phase_max_duration
+    id: end_phase
 
 conditions: []
 
@@ -311,8 +334,12 @@ actions:
             id:
               - end
               - end_fast
+              - end_phase
           - condition: template
-            value_template: "{{ trigger.id == 'end' or end_fast_power | float(0) > 0 }}"
+            value_template: >-
+              {{ trigger.id == 'end'
+                 or (trigger.id == 'end_fast' and end_fast_power | float(0) > 0)
+                 or (trigger.id == 'end_phase' and phase_max_seconds | int(0) > 0) }}
           - condition: or
             conditions:
               - condition: state
