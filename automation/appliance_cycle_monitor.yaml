@@ -67,6 +67,25 @@ blueprint:
             seconds: 30
           selector:
             duration:
+        start_fast_power:
+          name: Quick start above (optional)
+          description: >-
+            Second, faster start condition: a clearly higher power for a short
+            time (e.g. the heater switching on). 0 = disabled.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
+        start_fast_delay:
+          name: Quick start after
+          default:
+            seconds: 3
+          selector:
+            duration:
         dead_zone:
           name: Ignore drops after start for
           description: >-
@@ -149,6 +168,25 @@ blueprint:
             minutes: 3
           selector:
             duration:
+        end_fast_power:
+          name: Quick end below (optional)
+          description: >-
+            Second, faster end condition: a clearly lower power for a short
+            time (e.g. the appliance switched itself off). 0 = disabled.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
+        end_fast_delay:
+          name: Quick end after
+          default:
+            seconds: 30
+          selector:
+            duration:
         end_actions:
           name: End actions (optional)
           default: []
@@ -186,15 +224,25 @@ variables:
   status_idle: !input status_idle
   status_running: !input status_running
   status_phase: !input status_phase
+  start_fast_power: !input start_fast_power
+  end_fast_power: !input end_fast_power
   power: "{{ states(power_sensor) | float(0) }}"
-  event: "{{ trigger.id }}"
+  # Quick triggers report the same event as the regular ones.
+  event: "{{ trigger.id | replace('_fast', '') }}"
 
+# Start and end each have a regular and an optional quick trigger. Whichever
+# fires first wins; the status checks below make the second one a no-op.
 triggers:
   - trigger: numeric_state
     entity_id: !input power_sensor
     above: !input start_power
     for: !input start_delay
     id: start
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input start_fast_power
+    for: !input start_fast_delay
+    id: start_fast
   - trigger: numeric_state
     entity_id: !input power_sensor
     below: !input phase_power
@@ -205,6 +253,11 @@ triggers:
     below: !input end_power
     for: !input end_delay
     id: end
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    below: !input end_fast_power
+    for: !input end_fast_delay
+    id: end_fast
 
 conditions: []
 
@@ -214,7 +267,11 @@ actions:
       # from an interrupted cycle (e.g. a restart) never blocks the next one.
       - conditions:
           - condition: trigger
-            id: start
+            id:
+              - start
+              - start_fast
+          - condition: template
+            value_template: "{{ trigger.id == 'start' or start_fast_power | float(0) > 0 }}"
           - condition: template
             value_template: "{{ states(status_helper) not in [status_running, status_phase] }}"
         sequence:
@@ -251,7 +308,11 @@ actions:
 
       - conditions:
           - condition: trigger
-            id: end
+            id:
+              - end
+              - end_fast
+          - condition: template
+            value_template: "{{ trigger.id == 'end' or end_fast_power | float(0) > 0 }}"
           - condition: or
             conditions:
               - condition: state
