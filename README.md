@@ -7,8 +7,50 @@ validated in CI against Home Assistant's own schemas.
 
 | Blueprint | Domain | Description |
 | --- | --- | --- |
+| [Appliance cycle monitor](#appliance-cycle-monitor) | automation | Power-based start / finishing phase / end tracking with custom actions |
 | [Appliance cleaning reminder](#appliance-cleaning-reminder) | automation | Cycle-based cleaning reminder with a "Cleaned" button |
 | [Motion-activated lights and scenes](#motion-activated-lights-and-scenes) | automation | Lights or time-of-day scenes on motion |
+
+## Appliance cycle monitor
+
+Tracks an appliance cycle (washing machine, dryer, dishwasher, …) from its power draw: **start**,
+an optional **finishing phase** (e.g. drying or anti-crease) and **end**. The state is kept in a
+dropdown helper, counters can be incremented on start, and you add your own actions — with your
+own conditions — for each event.
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Fappliance_cycle_monitor.yaml)
+
+**Requirements**
+
+- A power sensor (W) for the appliance, e.g. from a smart plug.
+- A dropdown helper (`input_select`) containing the idle, running and finishing phase options
+  configured under "Status" (defaults: `off`, `running`, `finishing`).
+
+**Setting it up:** run the appliance once and look at the power sensor's history. Pick a start
+value the appliance only exceeds while running, an end value it stays below when finished, and
+the delays so that short spikes or pauses don't count. If the power drops for a while mid-cycle
+(heating, soaking), set "Ignore drops after start for" accordingly.
+
+**Custom actions:** there is no built-in notification, so you decide who gets what and when. The
+variables `appliance_name`, `event` (`start` / `phase` / `end`) and `power` are available.
+Example — on start, notify a person only if they are not home:
+
+```yaml
+start_actions:
+  - if:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: person.alex
+            state: home
+    then:
+      - action: notify.mobile_app_alex_phone
+        data:
+          message: "{{ appliance_name }} has started."
+```
+
+Pairs well with the [Appliance cleaning reminder](#appliance-cleaning-reminder): add its counter
+to "Counters to increment on start".
 
 ## Appliance cleaning reminder
 
@@ -52,6 +94,10 @@ See [CLAUDE.md](CLAUDE.md) for conventions.
 The motion lights blueprint is based on
 [YAMA (Yet Another Motion Automation)](https://community.home-assistant.io/t/yama-yet-another-motion-automation-scenes-ambient-light-and-some-conditions/257062)
 by networkingcat.
+
+The appliance cycle monitor was inspired by ideas (start/end delays, dead zone after start) from
+[Appliance Notifications & Actions](https://community.home-assistant.io/t/650166) by Blacky; it is
+an independent implementation.
 
 ## License
 
