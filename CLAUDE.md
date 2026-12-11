@@ -65,6 +65,33 @@ errors. Test behaviour in a real Home Assistant instance before merging.
 - **Credit third-party work** in the blueprint description and under "Credits"
   in the README.
 
+## Uniform settings UI
+
+All blueprints should look and feel the same in the Home Assistant editor. The
+validator enforces the structural part (sections, `collapsed`, section name /
+icon / description, the "How it works" block, the minimum version for
+`visible`); this is the part it can't check:
+
+- **Description layout**, in this order:
+  1. Two or three sentences on what the blueprint does.
+  2. `**Requirements**` as a bullet list (entities, helpers, apps it needs).
+  3. A collapsible `<details><summary><b>How it works</b></summary> … </details>`
+     with the logic step by step.
+  4. Optionally further collapsible blocks (e.g. "Variables for your actions").
+  5. Credits, if based on someone else's work.
+- **Sections:** every input lives in a section, collapsed by default, so the
+  editor opens tidy. Group by what the user is configuring (the device, when it
+  starts, when it ends, notifications, …), not by input type. The section
+  description is one short sentence; mark sections that are entirely optional
+  with "(optional)" in the name.
+- **Inputs:** a short `name`; a `description` only when the name isn't
+  self-explanatory. Mark optional inputs with "(optional)" in the name and say
+  what the disabled value is ("0 = disabled").
+- **`visible`:** hide inputs that only matter when another one is set (a
+  delay for a disabled feature, the state of an unset blocker). A hidden input
+  falls back to its default at runtime, so only hide an input whose default is
+  harmless in that case — never one that another feature still reads.
+
 ## Git workflow
 
 - `main` is protected: changes only via pull request, CI must be green.

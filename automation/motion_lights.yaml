@@ -72,13 +72,13 @@ blueprint:
       collapsed: true
       input:
         scene_morning:
-          name: Scene for the morning (Optional)
+          name: Scene for the morning (optional)
           default: scene.none
           selector:
             entity:
               domain: scene
         time_scene_morning:
-          name: Time for the morning scene (Optional)
+          name: Time for the morning scene (optional)
           description: >-
             A time input which defines the time from which on the scene will be
             activated if motion is detected.
@@ -86,13 +86,13 @@ blueprint:
           selector:
             time:
         scene_day:
-          name: Scene for the bright day (Optional)
+          name: Scene for the bright day (optional)
           default: scene.none
           selector:
             entity:
               domain: scene
         time_scene_day:
-          name: Time for the day scene (Optional)
+          name: Time for the day scene (optional)
           description: >-
             A time input which defines the time from which on the scene will be
             activated if motion is detected.
@@ -100,13 +100,13 @@ blueprint:
           selector:
             time:
         scene_evening:
-          name: Scene for the evening (Optional)
+          name: Scene for the evening (optional)
           default: scene.none
           selector:
             entity:
               domain: scene
         time_scene_evening:
-          name: Time for the evening scene (Optional)
+          name: Time for the evening scene (optional)
           description: >-
             A time input which defines the time from which on the scene will be
             activated if motion is detected.
@@ -114,13 +114,13 @@ blueprint:
           selector:
             time:
         scene_night:
-          name: Scene for the dark night (Optional)
+          name: Scene for the dark night (optional)
           default: scene.none
           selector:
             entity:
               domain: scene
         time_scene_night:
-          name: Time for the night scene (Optional)
+          name: Time for the night scene (optional)
           description: >-
             A time input which defines the time from which on the scene will be
             activated if motion is detected.
@@ -135,14 +135,14 @@ blueprint:
       collapsed: true
       input:
         scene_ambient:
-          name: Ambient Scene (Optional)
+          name: Ambient Scene (optional)
           description: Scene for ambient state. Will be activated when no motion is detected.
           default: scene.none
           selector:
             entity:
               domain: scene
         time_scene_ambient_start:
-          name: Ambient time frame start (Optional)
+          name: Ambient time frame start (optional)
           description: Time from which on ambient scene will be activated
           default: "00:00:00"
           visible:
@@ -152,7 +152,7 @@ blueprint:
           selector:
             time:
         time_scene_ambient_end:
-          name: Ambient time frame end (Optional)
+          name: Ambient time frame end (optional)
           description: Time from which on ambient scene will be not activated
           default: "00:00:00"
           visible:
@@ -162,7 +162,7 @@ blueprint:
           selector:
             time:
         scene_no_motion:
-          name: Default scene for no motion (Optional)
+          name: Default scene for no motion (optional)
           description: Set this Scene if you want to activate a scene if motion stops
           default: scene.none
           selector:
@@ -176,13 +176,13 @@ blueprint:
       collapsed: true
       input:
         automation_blocker:
-          name: Automation Blocker (Optional)
+          name: Automation Blocker (optional)
           description: Only run if this boolean is in desired state (see next input)
           default:
           selector:
             entity:
         automation_blocker_boolean:
-          name: Automation Blocker Chooser (Optional)
+          name: Automation Blocker Chooser (optional)
           description: Desired state of automation blocker, choose on for on and off for off
           default: false
           visible:
@@ -191,7 +191,7 @@ blueprint:
           selector:
             boolean:
         no_motion_blocker:
-          name: No Motion Blocker (Optional)
+          name: No Motion Blocker (optional)
           description: >-
             No motion sequence is not run if this boolean is in desired state (see next
             input)
@@ -199,7 +199,7 @@ blueprint:
           selector:
             entity:
         no_motion_blocker_boolean:
-          name: No Motion Chooser (Optional)
+          name: No Motion Chooser (optional)
           description: Desired state of no motion blocker, choose on for on and off for off
           default: false
           visible:
@@ -208,7 +208,7 @@ blueprint:
           selector:
             boolean:
         elevation_check:
-          name: Sun elevation check (Optional)
+          name: Sun elevation check (optional)
           description: >-
             This is the angle between the sun and the horizon. Negative values mean the
             sun is BELOW the horizon.
