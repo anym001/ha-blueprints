@@ -1,164 +1,223 @@
 blueprint:
   name: Motion-activated lights and scenes
-  description: >-
-    Turns on lights or scenes when motion is detected and turns them off (or
-    activates an ambient/default scene) after a configurable wait time.
+  description: |
+    Turns on lights or a time-of-day scene when motion is detected, and turns them off (or
+    activates an ambient or default scene) after a wait time.
 
+    **Features**
+    - Triggers on anything that switches between `on` and `off` (motion sensor, group, door contact, …)
+    - Four optional scenes for morning, day, evening and night
+    - Optional ambient scene within a time frame, or a default scene, when motion stops
+    - Optional blockers and a sun elevation check
 
-    Features:
+    <details>
+    <summary><b>How it works</b></summary>
 
-    - Triggers on anything that switches between "on" and "off"
-    (motion sensor, group, door contact, ...)
+    **Motion detected:** if a scene is set for the current time of day, it is activated; otherwise
+    the lights are turned on. Each scene is active from its own time until the next scene's time
+    (morning → day → evening → night → morning).
 
-    - Wait time before turning off
+    **No motion for the wait time:** the ambient scene is activated if it is set and the current
+    time is within its time frame, otherwise the default no-motion scene, otherwise the lights are
+    turned off.
 
-    - Only run if a blocker entity is in the desired state (optional)
+    **Conditions:** the automation blocker stops the whole automation unless it is in the chosen
+    state; the no-motion blocker only stops the "no motion" part. The sun elevation check only lets
+    motion turn the lights on while the sun is at or below the given angle.
+    </details>
 
-    - Sun elevation check (optional)
-
-    - Four scenes for different times of day (optional)
-
-    - Ambient scene within a time frame when motion stops (optional)
-
-    - Default scene when motion stops (optional)
-
-    - "No motion" blocker with selectable state (optional)
-
-
-    Based on YAMA (Yet Another Motion Automation) by networkingcat:
-    https://community.home-assistant.io/t/yama-yet-another-motion-automation-scenes-ambient-light-and-some-conditions/257062
+    Based on [YAMA (Yet Another Motion Automation)](https://community.home-assistant.io/t/257062)
+    by networkingcat.
   domain: automation
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.11.0
   source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/motion_lights.yaml
   input:
-    motion_entity:
-      name: Motion Sensor
-      description: Motion Sensor or a group with Motion Sensors (But can be anything switching between "on" and "off")
-      selector:
-        entity:
-    light_target:
-      name: Light
-      selector:
-        target:
-          entity:
-            domain: light
-    no_motion_wait:
-      name: Wait time
-      description: Time to leave the light on after last motion is detected.
-      default: 120
-      selector:
-        number:
-          min: 0
-          max: 3600
-          unit_of_measurement: seconds
-    automation_blocker:
-      name: Automation Blocker (Optional)
-      description: Only run if this boolean is in desired state (see next input)
-      default:
-      selector:
-        entity:
-    automation_blocker_boolean:
-      name: Automation Blocker Chooser (Optional)
-      description: Desired state of automation blocker, choose on for on and off for off
-      default: false
-      selector:
-        boolean:
-    no_motion_blocker:
-      name: No Motion Blocker (Optional)
-      description: No motion sequence is not run if this boolean is in desired state (see next input)
-      default:
-      selector:
-        entity:
-    no_motion_blocker_boolean:
-      name: No Motion Chooser (Optional)
-      description: Desired state of no motion blocker, choose on for on and off for off
-      default: false
-      selector:
-        boolean:
-    elevation_check:
-      name: Sun elevation check (Optional)
-      description: This is the angle between the sun and the horizon. Negative values mean the sun is BELOW the horizon.
-      default: none
-      selector:
-        number:
-          min: -90
-          max: 90
-          unit_of_measurement: degrees
-    scene_ambient:
-      name: Ambient Scene (Optional)
-      description: Scene for ambient state. Will be activated when no motion is detected.
-      default: scene.none
-      selector:
-        entity:
-          domain: scene
-    time_scene_ambient_start:
-      name: Ambient time frame start (Optional)
-      description: Time from which on ambient scene will be activated
-      default: "00:00:00"
-      selector:
-        time:
-    time_scene_ambient_end:
-      name: Ambient time frame end (Optional)
-      description: Time from which on ambient scene will be not activated
-      default: "00:00:00"
-      selector:
-        time:
-    scene_morning:
-      name: Scene for the morning (Optional)
-      default: scene.none
-      selector:
-        entity:
-          domain: scene
-    time_scene_morning:
-      name: Time for the morning scene (Optional)
-      description: A time input which defines the time from which on the scene will be activated if motion is detected.
-      default: "00:00:00"
-      selector:
-        time:
-    scene_day:
-      name: Scene for the bright day (Optional)
-      default: scene.none
-      selector:
-        entity:
-          domain: scene
-    time_scene_day:
-      name: Time for the day scene (Optional)
-      description: A time input which defines the time from which on the scene will be activated if motion is detected.
-      default: "00:00:00"
-      selector:
-        time:
-    scene_evening:
-      name: Scene for the evening (Optional)
-      default: scene.none
-      selector:
-        entity:
-          domain: scene
-    time_scene_evening:
-      name: Time for the evening scene (Optional)
-      description: A time input which defines the time from which on the scene will be activated if motion is detected.
-      default: "00:00:00"
-      selector:
-        time:
-    scene_night:
-      name: Scene for the dark night (Optional)
-      default: scene.none
-      selector:
-        entity:
-          domain: scene
-    time_scene_night:
-      name: Time for the night scene (Optional)
-      description: A time input which defines the time from which on the scene will be activated if motion is detectedd.
-      default: "00:00:00"
-      selector:
-        time:
-    scene_no_motion:
-      name: Default scene for no motion (Optional)
-      description: Set this Scene if you want to activate a scene if motion stops
-      default: scene.none
-      selector:
-        entity:
-          domain: scene
+    motion:
+      name: Motion and lights
+      icon: mdi:motion-sensor
+      description: What triggers the automation and which lights it controls.
+      collapsed: true
+      input:
+        motion_entity:
+          name: Motion Sensor
+          description: >-
+            Motion Sensor or a group with Motion Sensors (But can be anything switching
+            between "on" and "off")
+          selector:
+            entity:
+        light_target:
+          name: Light
+          selector:
+            target:
+              entity:
+                domain: light
+        no_motion_wait:
+          name: Wait time
+          description: Time to leave the light on after last motion is detected.
+          default: 120
+          selector:
+            number:
+              min: 0
+              max: 3600
+              unit_of_measurement: seconds
+
+    scenes:
+      name: Scenes by time of day (optional)
+      icon: mdi:palette
+      description: >-
+        Each scene is active from its time until the next scene's time. The
+        times also bound the neighbouring scenes, so set them even for scenes
+        you leave empty.
+      collapsed: true
+      input:
+        scene_morning:
+          name: Scene for the morning (Optional)
+          default: scene.none
+          selector:
+            entity:
+              domain: scene
+        time_scene_morning:
+          name: Time for the morning scene (Optional)
+          description: >-
+            A time input which defines the time from which on the scene will be
+            activated if motion is detected.
+          default: "00:00:00"
+          selector:
+            time:
+        scene_day:
+          name: Scene for the bright day (Optional)
+          default: scene.none
+          selector:
+            entity:
+              domain: scene
+        time_scene_day:
+          name: Time for the day scene (Optional)
+          description: >-
+            A time input which defines the time from which on the scene will be
+            activated if motion is detected.
+          default: "00:00:00"
+          selector:
+            time:
+        scene_evening:
+          name: Scene for the evening (Optional)
+          default: scene.none
+          selector:
+            entity:
+              domain: scene
+        time_scene_evening:
+          name: Time for the evening scene (Optional)
+          description: >-
+            A time input which defines the time from which on the scene will be
+            activated if motion is detected.
+          default: "00:00:00"
+          selector:
+            time:
+        scene_night:
+          name: Scene for the dark night (Optional)
+          default: scene.none
+          selector:
+            entity:
+              domain: scene
+        time_scene_night:
+          name: Time for the night scene (Optional)
+          description: >-
+            A time input which defines the time from which on the scene will be
+            activated if motion is detected.
+          default: "00:00:00"
+          selector:
+            time:
+
+    no_motion:
+      name: When motion stops (optional)
+      icon: mdi:lightbulb-night
+      description: What happens after the wait time instead of turning the lights off.
+      collapsed: true
+      input:
+        scene_ambient:
+          name: Ambient Scene (Optional)
+          description: Scene for ambient state. Will be activated when no motion is detected.
+          default: scene.none
+          selector:
+            entity:
+              domain: scene
+        time_scene_ambient_start:
+          name: Ambient time frame start (Optional)
+          description: Time from which on ambient scene will be activated
+          default: "00:00:00"
+          visible:
+            field: scene_ambient
+            operator: not_eq
+            value: scene.none
+          selector:
+            time:
+        time_scene_ambient_end:
+          name: Ambient time frame end (Optional)
+          description: Time from which on ambient scene will be not activated
+          default: "00:00:00"
+          visible:
+            field: scene_ambient
+            operator: not_eq
+            value: scene.none
+          selector:
+            time:
+        scene_no_motion:
+          name: Default scene for no motion (Optional)
+          description: Set this Scene if you want to activate a scene if motion stops
+          default: scene.none
+          selector:
+            entity:
+              domain: scene
+
+    conditions:
+      name: Conditions (optional)
+      icon: mdi:shield-check
+      description: Blockers and the sun elevation check.
+      collapsed: true
+      input:
+        automation_blocker:
+          name: Automation Blocker (Optional)
+          description: Only run if this boolean is in desired state (see next input)
+          default:
+          selector:
+            entity:
+        automation_blocker_boolean:
+          name: Automation Blocker Chooser (Optional)
+          description: Desired state of automation blocker, choose on for on and off for off
+          default: false
+          visible:
+            field: automation_blocker
+            operator: exists
+          selector:
+            boolean:
+        no_motion_blocker:
+          name: No Motion Blocker (Optional)
+          description: >-
+            No motion sequence is not run if this boolean is in desired state (see next
+            input)
+          default:
+          selector:
+            entity:
+        no_motion_blocker_boolean:
+          name: No Motion Chooser (Optional)
+          description: Desired state of no motion blocker, choose on for on and off for off
+          default: false
+          visible:
+            field: no_motion_blocker
+            operator: exists
+          selector:
+            boolean:
+        elevation_check:
+          name: Sun elevation check (Optional)
+          description: >-
+            This is the angle between the sun and the horizon. Negative values mean the
+            sun is BELOW the horizon.
+          default: none
+          selector:
+            number:
+              min: -90
+              max: 90
+              unit_of_measurement: degrees
 
 
 mode: restart
