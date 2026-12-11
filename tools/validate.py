@@ -10,10 +10,12 @@ Checks, per blueprint file:
 1. Home Assistant can load it (YAML incl. !input tags) and it passes Home
    Assistant's blueprint schema (metadata, selectors, defaults, min_version).
 2. The folder matches the blueprint domain.
-3. Repository metadata rules: description, homeassistant.min_version, the
-   canonical source_url, and a short name (MAX_NAME_LENGTH).
-4. Inputs are grouped in sections with `collapsed: true` (none at the top
-   level); a blueprint that uses `visible` requires VISIBLE_MIN_VERSION.
+3. Repository metadata rules: a description with a collapsible "How it
+   works" block, homeassistant.min_version, the canonical source_url, and a
+   short name (MAX_NAME_LENGTH).
+4. Inputs are grouped in sections (none at the top level); every section has
+   a name, an icon, a description and `collapsed: true`. A blueprint that
+   uses `visible` requires VISIBLE_MIN_VERSION.
    Every input has a name and a selector; every !input reference is declared
    and every declared input is used.
 5. No legacy syntax that Home Assistant still accepts but no longer documents
@@ -64,6 +66,9 @@ SOURCE_URL_BASE = "https://github.com/anym001/ha-blueprints/blob/main"
 # The blueprint name is the default name of every automation created from it
 # and is shown in lists, so keep it short.
 MAX_NAME_LENGTH = 40
+
+# Collapsible block every blueprint description contains (see CLAUDE.md).
+HOW_IT_WORKS = "<summary><b>How it works</b></summary>"
 
 # First Home Assistant release that supports `visible` on blueprint inputs.
 VISIBLE_MIN_VERSION = (2026, 11, 0)
@@ -157,6 +162,8 @@ def check_metadata(blueprint: Blueprint, domain: str, path: Path) -> list[str]:
         errors.append(f"name {blueprint.name!r} is {len(blueprint.name)} characters (max {MAX_NAME_LENGTH})")
     if not str(meta.get("description") or "").strip():
         errors.append("description is missing")
+    elif HOW_IT_WORKS not in meta["description"]:
+        errors.append(f"description has no collapsible '{HOW_IT_WORKS}' block")
     if not (meta.get("homeassistant") or {}).get("min_version"):
         errors.append("homeassistant.min_version is missing")
     expected = f"{SOURCE_URL_BASE}/{domain}/{path.name}"
@@ -174,6 +181,9 @@ def check_sections(blueprint: Blueprint) -> list[str]:
         if "input" not in spec:
             errors.append(f"input {key!r} is not inside a section")
             continue
+        missing = [k for k in ("name", "icon", "description") if not spec.get(k)]
+        if missing:
+            errors.append(f"section {key!r} has no {' / '.join(missing)}")
         if spec.get("collapsed") is not True:
             errors.append(f"section {key!r} must set `collapsed: true`")
         uses_visible |= "visible" in spec or any("visible" in (i or {}) for i in spec["input"].values())
