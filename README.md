@@ -23,8 +23,10 @@ own conditions — for each event.
 **Requirements**
 
 - A power sensor (W) for the appliance, e.g. from a smart plug.
-- A dropdown helper (`input_select`) containing the idle, running and finishing phase options
-  configured under "Status" (defaults: `off`, `running`, `finishing`).
+- A dropdown helper (`input_select`) for the status. List its options in this order: idle,
+  running and, if used, the finishing phase (e.g. `off`, `running`, `finishing`). The option
+  fields under "Status" can stay empty; then the options are taken in that order.
+- Home Assistant 2026.11 or newer (settings are shown or hidden depending on what you enable).
 
 **Setting it up:** run the appliance once and look at the power sensor's history. Pick a start
 value the appliance only exceeds while running, an end value it stays below when finished, and
@@ -89,7 +91,7 @@ button label.
 
 Turns on lights or one of four time-of-day scenes when motion is detected, and turns them off (or
 activates an ambient/default scene) after a wait time. Optional sun elevation check and blocker
-entities. Requires Home Assistant 2024.10 or newer.
+entities. Requires Home Assistant 2026.11 or newer.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Fmotion_lights.yaml)
 

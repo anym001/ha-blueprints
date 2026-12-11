@@ -1,28 +1,52 @@
 blueprint:
   name: Appliance cycle monitor
-  description: >-
-    Tracks the cycle of an appliance (washing machine, dryer, dishwasher, …)
-    from its power draw and runs your own actions when it starts, enters an
-    optional finishing phase (e.g. drying or anti-crease) and finishes.
+  description: |
+    Tracks the cycle of an appliance (washing machine, dryer, dishwasher, …) from its power draw
+    and runs **your own actions** when it starts, enters an optional finishing phase (e.g. drying
+    or anti-crease) and finishes.
 
+    **Requirements**
+    - A power sensor (W) for the appliance, e.g. from a smart plug.
+    - A dropdown helper (`input_select`) for the status. List its options in this order:
+      idle, running and, if used, the finishing phase (e.g. `off`, `running`, `finishing`).
 
-    The current state is kept in a dropdown helper (`input_select`), which
-    survives restarts and can be shown on a dashboard. The helper must contain
-    the three options configured under "Status".
+    <details>
+    <summary><b>How it works</b></summary>
 
+    1. **Start:** the power stays above the start value for the start delay. An optional quick
+       start (higher power, shorter delay) catches a clear start sooner. Counters are incremented
+       and the start actions run.
+    2. **Finishing phase (optional):** the power stays below the phase value (and above an optional
+       lower bound) for the phase delay. The phase actions run.
+    3. **End:** the power stays below the end value for the end delay, or the optional quick end
+       fires, or the phase reached its maximum duration. The end actions run.
 
-    There is no built-in notification: add your own actions (notify, TTS, …)
-    with any conditions you like, e.g. only notify people who are not home.
-    In those actions you can use the variables `appliance_name`, `event`
-    (`start`, `phase` or `end`) and `power` (current power in W).
+    Run the appliance once and read its power history to pick the values: the start value above
+    anything the appliance draws while idle, the end value below anything it draws while running.
+    </details>
+
+    <details>
+    <summary><b>Variables for your actions</b></summary>
+
+    - `appliance_name` — the name you set below
+    - `event` — `start`, `phase` or `end`
+    - `power` — current power in W
+    </details>
+
+    There is no built-in notification: add your own actions with any conditions you like, e.g.
+    only notify people who are not home.
+
+    Inspired by *Appliance Notifications & Actions* by Blacky; independent implementation.
   domain: automation
   source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/appliance_cycle_monitor.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.11.0
   input:
     appliance:
       name: Appliance
       icon: mdi:washing-machine
+      description: Which appliance to monitor.
+      collapsed: true
       input:
         appliance_name:
           name: Appliance name
@@ -37,17 +61,12 @@ blueprint:
               filter:
                 - domain: sensor
                   device_class: power
-        status_helper:
-          name: Status helper
-          description: Dropdown helper (input_select) that holds the cycle state.
-          selector:
-            entity:
-              filter:
-                - domain: input_select
 
     start_settings:
       name: Start
       icon: mdi:play
+      description: When a cycle counts as started, and what happens then.
+      collapsed: true
       input:
         start_power:
           name: Start above
@@ -84,6 +103,10 @@ blueprint:
           name: Quick start after
           default:
             seconds: 3
+          visible:
+            field: start_fast_power
+            operator: not_eq
+            value: 0
           selector:
             duration:
         dead_zone:
@@ -114,6 +137,7 @@ blueprint:
     phase_settings:
       name: Finishing phase (optional)
       icon: mdi:timer-sand
+      description: An optional phase between running and end, e.g. drying or anti-crease.
       collapsed: true
       input:
         phase_enabled:
@@ -125,6 +149,9 @@ blueprint:
         phase_power:
           name: Phase below
           default: 10
+          visible:
+            field: phase_enabled
+            value: true
           selector:
             number:
               min: 0
@@ -139,6 +166,9 @@ blueprint:
             "Phase below" counts, e.g. a drying fan at 3 W but not a 0 W pause
             mid-cycle. 0 = no lower bound.
           default: 0
+          visible:
+            field: phase_enabled
+            value: true
           selector:
             number:
               min: 0
@@ -148,9 +178,12 @@ blueprint:
               unit_of_measurement: W
         phase_delay:
           name: Phase after
-          description: How long the power must stay below the phase value.
+          description: How long the power must stay in the phase range.
           default:
             minutes: 1
+          visible:
+            field: phase_enabled
+            value: true
           selector:
             duration:
         phase_max_duration:
@@ -162,6 +195,9 @@ blueprint:
             0 = disabled.
           default:
             minutes: 0
+          visible:
+            field: phase_enabled
+            value: true
           selector:
             duration:
         resume_power:
@@ -172,6 +208,9 @@ blueprint:
             phase. Set it above anything the phase itself draws (anti-crease
             tumbling, drying fan). 0 = disabled.
           default: 0
+          visible:
+            field: phase_enabled
+            value: true
           selector:
             number:
               min: 0
@@ -183,17 +222,28 @@ blueprint:
           name: Back to running after
           default:
             seconds: 30
+          visible:
+            - field: phase_enabled
+              value: true
+            - field: resume_power
+              operator: not_eq
+              value: 0
           selector:
             duration:
         phase_actions:
           name: Phase actions (optional)
           default: []
+          visible:
+            field: phase_enabled
+            value: true
           selector:
             action:
 
     end_settings:
       name: End
       icon: mdi:stop
+      description: When a cycle counts as finished, and what happens then.
+      collapsed: true
       input:
         end_power:
           name: End below
@@ -231,6 +281,10 @@ blueprint:
           name: Quick end after
           default:
             seconds: 30
+          visible:
+            field: end_fast_power
+            operator: not_eq
+            value: 0
           selector:
             duration:
         end_requires_phase:
@@ -239,6 +293,9 @@ blueprint:
             Ignore the end conditions until the finishing phase was reached,
             for appliances that pause at 0 W mid-cycle.
           default: false
+          visible:
+            field: phase_enabled
+            value: true
           selector:
             boolean:
         end_actions:
@@ -250,22 +307,38 @@ blueprint:
     status_settings:
       name: Status
       icon: mdi:list-status
+      description: >-
+        The dropdown helper that keeps the cycle state. Leave the option fields
+        empty to use the helper's options in order: 1st idle, 2nd running,
+        3rd finishing phase.
       collapsed: true
       input:
+        status_helper:
+          name: Status helper
+          description: Dropdown helper (input_select) that holds the cycle state.
+          selector:
+            entity:
+              filter:
+                - domain: input_select
         status_idle:
-          name: Idle option
-          description: Option set when the cycle ends.
-          default: "off"
+          name: Idle option (optional)
+          description: Set when the cycle ends. Empty = the helper's 1st option.
+          default: ""
           selector:
             text:
         status_running:
-          name: Running option
-          default: running
+          name: Running option (optional)
+          description: Set when the cycle starts. Empty = the helper's 2nd option.
+          default: ""
           selector:
             text:
         status_phase:
-          name: Finishing phase option
-          default: finishing
+          name: Finishing phase option (optional)
+          description: Set in the finishing phase. Empty = the helper's 3rd option.
+          default: ""
+          visible:
+            field: phase_enabled
+            value: true
           selector:
             text:
 
@@ -275,15 +348,27 @@ variables:
   status_helper: !input status_helper
   counters: !input counters
   phase_enabled: !input phase_enabled
-  status_idle: !input status_idle
-  status_running: !input status_running
-  status_phase: !input status_phase
   start_fast_power: !input start_fast_power
   end_fast_power: !input end_fast_power
   phase_min_power: !input phase_min_power
   end_requires_phase: !input end_requires_phase
   resume_power: !input resume_power
+  dead_zone: !input dead_zone
   phase_max_duration: !input phase_max_duration
+  status_options: "{{ state_attr(status_helper, 'options') or [] }}"
+  status_idle_input: !input status_idle
+  status_running_input: !input status_running
+  status_phase_input: !input status_phase
+  status_idle: >-
+    {{ status_idle_input or (status_options[0] if status_options | count > 0 else 'off') }}
+  status_running: >-
+    {{ status_running_input or (status_options[1] if status_options | count > 1 else 'running') }}
+  status_phase: >-
+    {{ status_phase_input or (status_options[2] if status_options | count > 2 else 'finishing') }}
+  dead_zone_seconds: >-
+    {% set d = dead_zone %}
+    {{ (d.days | default(0)) * 86400 + (d.hours | default(0)) * 3600
+       + (d.minutes | default(0)) * 60 + (d.seconds | default(0)) }}
   phase_max_seconds: >-
     {% set d = phase_max_duration %}
     {{ (d.days | default(0)) * 86400 + (d.hours | default(0)) * 3600
@@ -332,11 +417,12 @@ triggers:
     above: !input resume_power
     for: !input resume_delay
     id: resume
-  # Ends the cycle once the status has been in the finishing phase long
-  # enough. The status doesn't change on power spikes, so they can't reset it.
+  # Fires once the status has stayed unchanged for the maximum phase duration;
+  # the end branch only accepts it in the finishing phase. Power spikes don't
+  # change the status, so they can't reset it.
   - trigger: state
     entity_id: !input status_helper
-    to: !input status_phase
+    to: null
     for: !input phase_max_duration
     id: end_phase
 
@@ -392,11 +478,10 @@ actions:
           - condition: template
             value_template: >-
               {{ phase_enabled
-                 and (trigger.id == 'phase_band') == (phase_min_power | float(0) > 0) }}
-          - condition: state
-            entity_id: !input status_helper
-            state: !input status_running
-            for: !input dead_zone
+                 and (trigger.id == 'phase_band') == (phase_min_power | float(0) > 0)
+                 and is_state(status_helper, status_running)
+                 and (now() - states[status_helper].last_changed).total_seconds()
+                     >= dead_zone_seconds | float(0) }}
         sequence:
           - action: input_select.select_option
             target:
@@ -418,15 +503,12 @@ actions:
                  or (trigger.id == 'end_phase' and phase_max_seconds | int(0) > 0) }}
           - condition: template
             value_template: "{{ not end_requires_phase or is_state(status_helper, status_phase) }}"
-          - condition: or
-            conditions:
-              - condition: state
-                entity_id: !input status_helper
-                state: !input status_running
-                for: !input dead_zone
-              - condition: state
-                entity_id: !input status_helper
-                state: !input status_phase
+          - condition: template
+            value_template: >-
+              {{ is_state(status_helper, status_phase)
+                 or (is_state(status_helper, status_running)
+                     and (now() - states[status_helper].last_changed).total_seconds()
+                         >= dead_zone_seconds | float(0)) }}
         sequence:
           - action: input_select.select_option
             target:
