@@ -12,7 +12,9 @@ Checks, per blueprint file:
 2. The folder matches the blueprint domain.
 3. Repository metadata rules: description, homeassistant.min_version, the
    canonical source_url, and a short name (MAX_NAME_LENGTH).
-4. Every input has a name and a selector; every !input reference is declared
+4. Inputs are grouped in sections with `collapsed: true` (none at the top
+   level); a blueprint that uses `visible` requires VISIBLE_MIN_VERSION.
+   Every input has a name and a selector; every !input reference is declared
    and every declared input is used.
 5. No legacy syntax that Home Assistant still accepts but no longer documents
    (LEGACY_* below). Extend these lists when Home Assistant deprecates more.
@@ -62,6 +64,9 @@ SOURCE_URL_BASE = "https://github.com/anym001/ha-blueprints/blob/main"
 # The blueprint name is the default name of every automation created from it
 # and is shown in lists, so keep it short.
 MAX_NAME_LENGTH = 40
+
+# First Home Assistant release that supports `visible` on blueprint inputs.
+VISIBLE_MIN_VERSION = (2026, 11, 0)
 
 DOMAINS: dict[str, tuple[Any, Any]] = {
     "automation": (AUTOMATION_BLUEPRINT_SCHEMA, AUTOMATION_SCHEMA),
@@ -160,6 +165,25 @@ def check_metadata(blueprint: Blueprint, domain: str, path: Path) -> list[str]:
     return errors
 
 
+def check_sections(blueprint: Blueprint) -> list[str]:
+    """Inputs live in sections; `visible` needs a recent enough min_version."""
+    errors: list[str] = []
+    uses_visible = False
+    for key, spec in (blueprint.metadata.get("input") or {}).items():
+        spec = spec or {}
+        if "input" not in spec:
+            errors.append(f"input {key!r} is not inside a section")
+            continue
+        if spec.get("collapsed") is not True:
+            errors.append(f"section {key!r} must set `collapsed: true`")
+        uses_visible |= "visible" in spec or any("visible" in (i or {}) for i in spec["input"].values())
+    min_version = str((blueprint.metadata.get("homeassistant") or {}).get("min_version") or "0.0.0")
+    if uses_visible and tuple(int(p) for p in min_version.split(".")) < VISIBLE_MIN_VERSION:
+        needed = ".".join(map(str, VISIBLE_MIN_VERSION))
+        errors.append(f"uses `visible`, so homeassistant.min_version must be at least {needed}")
+    return errors
+
+
 def check_inputs(blueprint: Blueprint, body: dict[str, Any]) -> list[str]:
     """Every input is labelled, has a selector, and is actually used."""
     errors: list[str] = []
@@ -219,6 +243,7 @@ def validate(path: Path) -> list[str]:
     except HomeAssistantError as err:
         return [f"blueprint schema: {err}"]
     errors = check_metadata(blueprint, domain, path)
+    errors += check_sections(blueprint)
     input_errors = check_inputs(blueprint, body)
     errors += input_errors
     errors += check_legacy(body, domain)
