@@ -39,6 +39,11 @@ If the appliance draws short power spikes during the finishing phase (fan, pump,
 opener), each spike restarts the end delay. Set **End phase after** to end the cycle a fixed time
 after the phase started instead, e.g. 45 minutes of drying for a dishwasher.
 
+Some appliances pause at 0 W mid-cycle (e.g. a dishwasher soaking for an hour) and only draw a
+few watts while drying. Use **Phase above** to detect the phase only in that band (e.g. between
+1 W and 5 W) and **End only after the finishing phase** so a pause can't end the cycle. If the
+power rises above the start value during the phase, the cycle returns to running.
+
 **Custom actions:** there is no built-in notification, so you decide who gets what and when. The
 variables `appliance_name`, `event` (`start` / `phase` / `end`) and `power` are available.
 Example — on start, notify a person only if they are not home:
