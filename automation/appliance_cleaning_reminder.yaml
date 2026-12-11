@@ -1,83 +1,108 @@
 blueprint:
   name: Appliance cleaning reminder
-  description: >-
-    Sends a push notification once a cycle counter reaches a threshold and
-    repeats it every X cycles. The notification has a "Cleaned" button that
-    resets the counter and clears the notification on all devices.
+  description: |
+    Reminds you to clean an appliance (dishwasher, washing machine, dryer, …) once a cycle counter
+    reaches a threshold, and repeats the reminder every X cycles. The notification has a
+    **Cleaned** button that resets the counter and clears the notification on all devices.
 
+    **Requirements**
+    - A `counter` that is incremented once per cycle, e.g. by the *Appliance cycle monitor*
+      blueprint from the same repository.
+    - The Home Assistant Companion App: the notify action must be a `mobile_app` action or a
+      notify group of such devices. Buttons and clearing don't work with other notify integrations.
 
-    Requirements:
+    <details>
+    <summary><b>How it works</b></summary>
 
-    - A counter entity that is incremented once per cycle (e.g. by an
-    automation that watches the appliance's power or state).
-
-    - A notify action for the Home Assistant Companion App (mobile_app)
-    or a notify group of such devices. Buttons and clearing do not work
-    with other notify integrations.
+    Each time the counter changes, the reminder is sent if the count is at or above the first
+    reminder, on the repeat interval, and not above the last reminder. Tapping **Cleaned** resets
+    the counter and removes the notification from every device. Several instances can run side by
+    side: the button and the notification tag are derived from the counter.
+    </details>
   domain: automation
   source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/appliance_cleaning_reminder.yaml
   homeassistant:
     min_version: 2024.10.0
   input:
-    counter_entity:
-      name: Counter
-      description: Counter that counts cycles since the last cleaning.
-      selector:
-        entity:
-          filter:
-            - domain: counter
-    device_name:
-      name: Appliance name
-      description: Used as the notification title.
-      selector:
-        text:
-    threshold:
-      name: First reminder at
-      default: 30
-      selector:
-        number:
-          min: 1
-          max: 500
-          mode: box
-          unit_of_measurement: cycles
-    interval:
-      name: Repeat every
-      default: 5
-      selector:
-        number:
-          min: 1
-          max: 100
-          mode: box
-          unit_of_measurement: cycles
-    max_cycles:
-      name: Last reminder at
-      description: 0 = keep reminding indefinitely.
-      default: 0
-      selector:
-        number:
-          min: 0
-          max: 1000
-          mode: box
-          unit_of_measurement: cycles
-    notify_action:
-      name: Notify action
-      description: >-
-        A mobile_app notify action or a notify group of mobile_app devices,
-        e.g. notify.mobile_app_my_phone.
-      default: notify.notify
-      selector:
-        text:
-    message:
-      name: Message
-      description: "Notification text. {{ cycles }} is replaced by the current count."
-      default: "{{ cycles }} cycles reached – please clean!"
-      selector:
-        text:
-    button_title:
-      name: Button label
-      default: Cleaned ✓
-      selector:
-        text:
+    appliance:
+      name: Appliance
+      icon: mdi:washing-machine
+      description: Which cycle counter to watch.
+      collapsed: true
+      input:
+        counter_entity:
+          name: Counter
+          description: Counter that counts cycles since the last cleaning.
+          selector:
+            entity:
+              filter:
+                - domain: counter
+        device_name:
+          name: Appliance name
+          description: Used as the notification title.
+          selector:
+            text:
+
+    reminder:
+      name: Reminder
+      icon: mdi:counter
+      description: When to remind.
+      collapsed: true
+      input:
+        threshold:
+          name: First reminder at
+          default: 30
+          selector:
+            number:
+              min: 1
+              max: 500
+              mode: box
+              unit_of_measurement: cycles
+        interval:
+          name: Repeat every
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 100
+              mode: box
+              unit_of_measurement: cycles
+        max_cycles:
+          name: Last reminder at
+          description: 0 = keep reminding indefinitely.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 1000
+              mode: box
+              unit_of_measurement: cycles
+
+    notification:
+      name: Notification
+      icon: mdi:bell-ring
+      description: Where to send the reminder and what it says.
+      collapsed: true
+      input:
+        notify_action:
+          name: Notify action
+          description: >-
+            A mobile_app notify action or a notify group of mobile_app devices,
+            e.g. notify.mobile_app_my_phone.
+          default: notify.notify
+          selector:
+            text:
+        message:
+          name: Message
+          description: "Notification text. {{ cycles }} is replaced by the current count."
+          default: "{{ cycles }} cycles reached – please clean!"
+          selector:
+            text:
+        button_title:
+          name: Button label
+          default: Cleaned ✓
+          selector:
+            text:
 
 trigger_variables:
   counter_entity: !input counter_entity
