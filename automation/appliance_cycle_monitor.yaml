@@ -132,6 +132,20 @@ blueprint:
               step: 0.5
               mode: box
               unit_of_measurement: W
+        phase_min_power:
+          name: Phase above (optional)
+          description: >-
+            Lower bound for the phase: only power between this value and
+            "Phase below" counts, e.g. a drying fan at 3 W but not a 0 W pause
+            mid-cycle. 0 = no lower bound.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
         phase_delay:
           name: Phase after
           description: How long the power must stay below the phase value.
@@ -148,6 +162,27 @@ blueprint:
             0 = disabled.
           default:
             minutes: 0
+          selector:
+            duration:
+        resume_power:
+          name: Back to running above (optional)
+          description: >-
+            Returns from the finishing phase to running when the power stays
+            above this value, e.g. when a mid-cycle pause was taken for the
+            phase. Set it above anything the phase itself draws (anti-crease
+            tumbling, drying fan). 0 = disabled.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
+        resume_delay:
+          name: Back to running after
+          default:
+            seconds: 30
           selector:
             duration:
         phase_actions:
@@ -198,6 +233,14 @@ blueprint:
             seconds: 30
           selector:
             duration:
+        end_requires_phase:
+          name: End only after the finishing phase
+          description: >-
+            Ignore the end conditions until the finishing phase was reached,
+            for appliances that pause at 0 W mid-cycle.
+          default: false
+          selector:
+            boolean:
         end_actions:
           name: End actions (optional)
           default: []
@@ -237,6 +280,9 @@ variables:
   status_phase: !input status_phase
   start_fast_power: !input start_fast_power
   end_fast_power: !input end_fast_power
+  phase_min_power: !input phase_min_power
+  end_requires_phase: !input end_requires_phase
+  resume_power: !input resume_power
   phase_max_duration: !input phase_max_duration
   phase_max_seconds: >-
     {% set d = phase_max_duration %}
@@ -264,6 +310,13 @@ triggers:
     below: !input phase_power
     for: !input phase_delay
     id: phase
+  # Same phase with a lower bound; only one of the two is used (see below).
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input phase_min_power
+    below: !input phase_power
+    for: !input phase_delay
+    id: phase_band
   - trigger: numeric_state
     entity_id: !input power_sensor
     below: !input end_power
@@ -274,6 +327,11 @@ triggers:
     below: !input end_fast_power
     for: !input end_fast_delay
     id: end_fast
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input resume_power
+    for: !input resume_delay
+    id: resume
   # Ends the cycle once the status has been in the finishing phase long
   # enough. The status doesn't change on power spikes, so they can't reset it.
   - trigger: state
@@ -286,6 +344,20 @@ conditions: []
 
 actions:
   - choose:
+      # Back to running from the finishing phase (opt-in, own threshold so
+      # anti-crease tumbling or a drying fan can't trigger it).
+      - conditions:
+          - condition: trigger
+            id: resume
+          - condition: template
+            value_template: "{{ resume_power | float(0) > 0 and is_state(status_helper, status_phase) }}"
+        sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: !input status_helper
+            data:
+              option: "{{ status_running }}"
+
       # Start: from any state except running/phase, so a status left over
       # from an interrupted cycle (e.g. a restart) never blocks the next one.
       - conditions:
@@ -314,9 +386,13 @@ actions:
 
       - conditions:
           - condition: trigger
-            id: phase
+            id:
+              - phase
+              - phase_band
           - condition: template
-            value_template: "{{ phase_enabled }}"
+            value_template: >-
+              {{ phase_enabled
+                 and (trigger.id == 'phase_band') == (phase_min_power | float(0) > 0) }}
           - condition: state
             entity_id: !input status_helper
             state: !input status_running
@@ -340,6 +416,8 @@ actions:
               {{ trigger.id == 'end'
                  or (trigger.id == 'end_fast' and end_fast_power | float(0) > 0)
                  or (trigger.id == 'end_phase' and phase_max_seconds | int(0) > 0) }}
+          - condition: template
+            value_template: "{{ not end_requires_phase or is_state(status_helper, status_phase) }}"
           - condition: or
             conditions:
               - condition: state
