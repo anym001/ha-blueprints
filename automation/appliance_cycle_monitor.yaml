@@ -164,6 +164,27 @@ blueprint:
             minutes: 0
           selector:
             duration:
+        resume_power:
+          name: Back to running above (optional)
+          description: >-
+            Returns from the finishing phase to running when the power stays
+            above this value, e.g. when a mid-cycle pause was taken for the
+            phase. Set it above anything the phase itself draws (anti-crease
+            tumbling, drying fan). 0 = disabled.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3000
+              step: 0.5
+              mode: box
+              unit_of_measurement: W
+        resume_delay:
+          name: Back to running after
+          default:
+            seconds: 30
+          selector:
+            duration:
         phase_actions:
           name: Phase actions (optional)
           default: []
@@ -261,6 +282,7 @@ variables:
   end_fast_power: !input end_fast_power
   phase_min_power: !input phase_min_power
   end_requires_phase: !input end_requires_phase
+  resume_power: !input resume_power
   phase_max_duration: !input phase_max_duration
   phase_max_seconds: >-
     {% set d = phase_max_duration %}
@@ -305,6 +327,11 @@ triggers:
     below: !input end_fast_power
     for: !input end_fast_delay
     id: end_fast
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input resume_power
+    for: !input resume_delay
+    id: resume
   # Ends the cycle once the status has been in the finishing phase long
   # enough. The status doesn't change on power spikes, so they can't reset it.
   - trigger: state
@@ -317,17 +344,13 @@ conditions: []
 
 actions:
   - choose:
-      # Power back above the start value during the finishing phase: the
-      # appliance is still running (e.g. after a pause), so resume the cycle.
+      # Back to running from the finishing phase (opt-in, own threshold so
+      # anti-crease tumbling or a drying fan can't trigger it).
       - conditions:
           - condition: trigger
-            id:
-              - start
-              - start_fast
+            id: resume
           - condition: template
-            value_template: "{{ trigger.id == 'start' or start_fast_power | float(0) > 0 }}"
-          - condition: template
-            value_template: "{{ is_state(status_helper, status_phase) }}"
+            value_template: "{{ resume_power | float(0) > 0 and is_state(status_helper, status_phase) }}"
         sequence:
           - action: input_select.select_option
             target:
