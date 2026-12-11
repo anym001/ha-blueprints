@@ -11,6 +11,8 @@ blueprint:
     - The Home Assistant Companion App: the notify action must be a `mobile_app` action or a
       notify group of such devices. Buttons and clearing don't work with other notify integrations.
 
+    Inputs marked with * are required.
+
     <details>
     <summary><b>How it works</b></summary>
 
@@ -31,15 +33,17 @@ blueprint:
       collapsed: true
       input:
         counter_entity:
-          name: Counter
+          name: Counter *
           description: Counter that counts cycles since the last cleaning.
+          default: ""
           selector:
             entity:
               filter:
                 - domain: counter
         device_name:
-          name: Appliance name
+          name: Appliance name *
           description: Used as the notification title.
+          default: ""
           selector:
             text:
 

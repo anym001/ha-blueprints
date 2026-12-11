@@ -69,12 +69,13 @@ errors. Test behaviour in a real Home Assistant instance before merging.
 
 All blueprints should look and feel the same in the Home Assistant editor. The
 validator enforces the structural part (sections, `collapsed`, section name /
-icon / description, the "How it works" block, the minimum version for
-`visible`); this is the part it can't check:
+icon / description, the "How it works" block, defaults and the required-input
+marking, the minimum version for `visible`); this is the part it can't check:
 
 - **Description layout**, in this order:
   1. Two or three sentences on what the blueprint does.
-  2. `**Requirements**` as a bullet list (entities, helpers, apps it needs).
+  2. `**Requirements**` as a bullet list (entities, helpers, apps it needs),
+     followed by "Inputs marked with * are required."
   3. A collapsible `<details><summary><b>How it works</b></summary> … </details>`
      with the logic step by step.
   4. Optionally further collapsible blocks (e.g. "Variables for your actions").
@@ -87,6 +88,11 @@ icon / description, the "How it works" block, the minimum version for
 - **Inputs:** a short `name`; a `description` only when the name isn't
   self-explanatory. Mark optional inputs with "(optional)" in the name and say
   what the disabled value is ("0 = disabled").
+- **Required inputs** end their name with ` *` and use `default: ""`. Home
+  Assistant only lets a section collapse when every input in it has a default;
+  an empty string keeps that possible and still makes a forgotten entity or
+  target a configuration error. Don't use `[]` or `{}` as the default — Home
+  Assistant accepts those, and the automation silently does nothing.
 - **`visible`:** hide inputs that only matter when another one is set (a
   delay for a disabled feature, the state of an unset blocker). A hidden input
   falls back to its default at runtime, so only hide an input whose default is
