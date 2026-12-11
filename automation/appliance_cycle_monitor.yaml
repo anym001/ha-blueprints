@@ -10,6 +10,8 @@ blueprint:
     - A dropdown helper (`input_select`) for the status. List its options in this order:
       idle, running and, if used, the finishing phase (e.g. `off`, `running`, `finishing`).
 
+    Inputs marked with * are required.
+
     <details>
     <summary><b>How it works</b></summary>
 
@@ -49,13 +51,15 @@ blueprint:
       collapsed: true
       input:
         appliance_name:
-          name: Appliance name
+          name: Appliance name *
           description: Available as `appliance_name` in your actions.
+          default: ""
           selector:
             text:
         power_sensor:
-          name: Power sensor
+          name: Power sensor *
           description: Sensor that measures the appliance's power draw in W.
+          default: ""
           selector:
             entity:
               filter:
@@ -314,8 +318,9 @@ blueprint:
       collapsed: true
       input:
         status_helper:
-          name: Status helper
+          name: Status helper *
           description: Dropdown helper (input_select) that holds the cycle state.
+          default: ""
           selector:
             entity:
               filter:

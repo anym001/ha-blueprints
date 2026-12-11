@@ -4,11 +4,17 @@ blueprint:
     Turns on lights or a time-of-day scene when motion is detected, and turns them off (or
     activates an ambient or default scene) after a wait time.
 
+    **Requirements**
+    - A motion sensor, or anything else that switches between `on` and `off`.
+    - The lights to control; scenes are optional.
+
     **Features**
     - Triggers on anything that switches between `on` and `off` (motion sensor, group, door contact, …)
     - Four optional scenes for morning, day, evening and night
     - Optional ambient scene within a time frame, or a default scene, when motion stops
     - Optional blockers and a sun elevation check
+
+    Inputs marked with * are required.
 
     <details>
     <summary><b>How it works</b></summary>
@@ -40,14 +46,16 @@ blueprint:
       collapsed: true
       input:
         motion_entity:
-          name: Motion Sensor
+          name: Motion Sensor *
           description: >-
             Motion Sensor or a group with Motion Sensors (But can be anything switching
             between "on" and "off")
+          default: ""
           selector:
             entity:
         light_target:
-          name: Light
+          name: Light *
+          default: ""
           selector:
             target:
               entity:
