@@ -16,8 +16,10 @@ Checks, per blueprint file:
 4. Inputs are grouped in sections (none at the top level); every section has
    a name, an icon, a description and `collapsed: true`. A blueprint that
    uses `visible` requires VISIBLE_MIN_VERSION.
-   Every input has a name and a selector; every !input reference is declared
-   and every declared input is used.
+   Every input has a name, a selector and a default (so every section can be
+   collapsed); required inputs end their name with REQUIRED_MARK, default to
+   "" and are explained by REQUIRED_NOTE in the description. Every !input
+   reference is declared and every declared input is used.
 5. No legacy syntax that Home Assistant still accepts but no longer documents
    (LEGACY_* below). Extend these lists when Home Assistant deprecates more.
 6. With every input filled in (its default, or a placeholder derived from its
@@ -69,6 +71,10 @@ MAX_NAME_LENGTH = 40
 
 # Collapsible block every blueprint description contains (see CLAUDE.md).
 HOW_IT_WORKS = "<summary><b>How it works</b></summary>"
+
+# Required inputs: name ends with this mark, default is "" (see CLAUDE.md).
+REQUIRED_MARK = " *"
+REQUIRED_NOTE = "Inputs marked with * are required."
 
 # First Home Assistant release that supports `visible` on blueprint inputs.
 VISIBLE_MIN_VERSION = (2026, 11, 0)
@@ -123,10 +129,15 @@ def find_legacy_syntax(node: Any, path: str = "", parent_key: str = "") -> list[
     return found
 
 
+def is_required(spec: dict[str, Any]) -> bool:
+    """Required inputs are marked with a trailing asterisk in their name."""
+    return str(spec.get("name", "")).endswith(REQUIRED_MARK)
+
+
 def placeholder(spec: dict[str, Any] | None) -> Any:
     """Return a value for an input: its default, else one that fits its selector."""
     spec = spec or {}
-    if "default" in spec:
+    if "default" in spec and not is_required(spec):
         return spec["default"]
     selector = spec.get("selector") or {}
     kind, options = next(iter(selector.items()), ("text", {}))
@@ -199,9 +210,15 @@ def check_inputs(blueprint: Blueprint, body: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     for name, spec in blueprint.inputs.items():
         spec = spec or {}
-        missing = [key for key in ("name", "selector") if key not in spec]
+        missing = [key for key in ("name", "selector", "default") if key not in spec]
         if missing:
             errors.append(f"input {name!r} has no {' / '.join(missing)}")
+        if is_required(spec) and spec.get("default") != "":
+            errors.append(f"required input {name!r} must have `default: \"\"`")
+    if any(is_required(spec or {}) for spec in blueprint.inputs.values()) and REQUIRED_NOTE not in str(
+        blueprint.metadata.get("description", "")
+    ):
+        errors.append(f"description must contain {REQUIRED_NOTE!r}")
     declared = set(blueprint.inputs)
     used = find_inputs(body)
     errors += [f"!input {name!r} is used but not declared" for name in sorted(used - declared)]
