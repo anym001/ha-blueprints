@@ -1,15 +1,30 @@
-# ha-blueprints
+# Home Assistant Blueprints
 
-[![Validate](https://github.com/anym001/ha-blueprints/actions/workflows/validate.yml/badge.svg)](https://github.com/anym001/ha-blueprints/actions/workflows/validate.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/anym001/ha-blueprints/validate.yml?label=Tests)](https://github.com/anym001/ha-blueprints/actions/workflows/validate.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A collection of [Home Assistant](https://www.home-assistant.io/) blueprints. Every blueprint is
-validated in CI against Home Assistant's own schemas.
+**Ready-made automations for [Home Assistant](https://www.home-assistant.io/), set up in the UI
+without writing YAML.** Every blueprint is validated in CI against Home Assistant's own schemas.
+
+## Features
 
 | Blueprint | Domain | Description |
 | --- | --- | --- |
 | [Appliance cycle monitor](#appliance-cycle-monitor) | automation | Power-based start / finishing phase / end tracking with custom actions |
 | [Appliance cleaning reminder](#appliance-cleaning-reminder) | automation | Cycle-based cleaning reminder with a "Cleaned" button |
 | [Motion-activated lights and scenes](#motion-activated-lights-and-scenes) | automation | Lights or time-of-day scenes on motion |
+
+## Requirements
+
+- Home Assistant 2026.11 or newer; the cleaning reminder also runs on older versions, from 2024.10
+- What a blueprint needs beyond that is listed in its section below
+
+## Quick start
+
+1. Open the section of the blueprint you want and click **Import blueprint**.
+2. In Home Assistant, go to **Settings → Automations & scenes → Blueprints** and select the
+   blueprint to create an automation from it.
+3. Fill in the inputs marked with * and save.
 
 ## Appliance cycle monitor
 
@@ -95,15 +110,16 @@ entities. Requires Home Assistant 2026.11 or newer.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Fmotion_lights.yaml)
 
-## Development
+## Contributing
+
+Bug reports and pull requests are welcome. The conventions are in [CLAUDE.md](CLAUDE.md). Run the
+checks before you open a pull request:
 
 ```bash
 pip install -r requirements.txt   # needs the Python version homeassistant requires
 yamllint .
 python tools/validate.py
 ```
-
-See [CLAUDE.md](CLAUDE.md) for conventions.
 
 ## Credits
 
@@ -117,4 +133,10 @@ an independent implementation.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). You may use, change and share the blueprints.
+
+Copyright (C) 2026 anym001
+
+---
+
+Built with [Claude Code](https://claude.com/claude-code)
