@@ -48,6 +48,7 @@ errors. Test behaviour in a real Home Assistant instance before merging.
 ## Principles (not machine-checkable)
 
 - **English everywhere** — blueprints, docs, commits, PRs.
+- **README:** follow the [README style](https://github.com/anym001/.github/blob/HEAD/docs/readme-style.md); CI checks it.
 - **Generic, not personal.** Blueprints may start from a personal use case, but
   contain no personal entity IDs, device names, notify services, people or
   language-specific texts. Anything user-specific becomes an input with a
