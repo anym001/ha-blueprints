@@ -121,6 +121,9 @@ yamllint .
 python tools/validate.py
 ```
 
+Please report security issues privately, as described in
+[SECURITY.md](https://github.com/anym001/.github/blob/HEAD/SECURITY.md).
+
 ## Credits
 
 The motion lights blueprint is based on
