@@ -12,11 +12,13 @@ without writing YAML.** Every blueprint is validated in CI against Home Assistan
 | --- | --- | --- |
 | [Appliance cycle monitor](#appliance-cycle-monitor) | automation | Power-based start / finishing phase / end tracking with custom actions |
 | [Appliance cleaning reminder](#appliance-cleaning-reminder) | automation | Cycle-based cleaning reminder with a "Cleaned" button |
+| [Device offline alert](#device-offline-alert) | automation | Instant alert for important devices, daily report for the rest |
 | [Motion-activated lights and scenes](#motion-activated-lights-and-scenes) | automation | Lights or time-of-day scenes on motion |
 
 ## Requirements
 
-- Home Assistant 2026.11 or newer; the cleaning reminder also runs on older versions, from 2024.10
+- Home Assistant 2026.11 or newer; the cleaning reminder and the offline alert also run on older versions,
+  from 2024.10
 - What a blueprint needs beyond that is listed in its section below
 
 ## Quick start
@@ -102,6 +104,35 @@ counter and clears the notification on all devices.
 last reminder (0 = unlimited), notify action, message text (`{{ cycles }}` = current count),
 button label.
 
+## Device offline alert
+
+Tells you once when an important device (fridge plug, freezer, sump pump, …) goes **offline** and
+when it is **back**. A **daily report** lists every Zigbee2MQTT device that has not been seen for a
+while, e.g. battery sensors.
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Fdevice_offline_alert.yaml)
+
+**Requirements**
+
+- For the instant alert: entities that become `unavailable` when their device is offline. With
+  Zigbee2MQTT, the availability feature must be enabled.
+- For the daily report: the *Last seen* sensors of Zigbee2MQTT, enabled in Home Assistant (they are
+  disabled by default).
+
+**Custom actions:** there is no built-in notification. The variables `event` (`offline` / `online` /
+`report`), `devices` (list) and `device_names` (text) are available. Example for the offline actions:
+
+```yaml
+offline_actions:
+  - action: notify.mobile_app_alex_phone
+    data:
+      title: Device offline
+      message: "{{ device_names }} is not reachable."
+```
+
+An outage that began before a Home Assistant restart is not announced instantly, but still shows up
+in the daily report.
+
 ## Motion-activated lights and scenes
 
 Turns on lights or one of four time-of-day scenes when motion is detected, and turns them off (or
@@ -133,6 +164,10 @@ by networkingcat.
 The appliance cycle monitor was inspired by ideas (start/end delays, dead zone after start) from
 [Appliance Notifications & Actions](https://community.home-assistant.io/t/650166) by Blacky; it is
 an independent implementation.
+
+The daily report of the device offline alert was inspired by
+[Offline detection for Z2M devices with last_seen](https://community.home-assistant.io/t/offline-detection-for-z2m-devices-with-last-seen/310138)
+by Mr-Groch; it is an independent implementation.
 
 ## License
 

@@ -1,0 +1,187 @@
+blueprint:
+  name: Device offline alert
+  description: |
+    Runs **your own actions** once when an important device (fridge plug, freezer, sump pump, …)
+    goes offline and again when it is back. A daily report lists every Zigbee2MQTT device that
+    has not been seen for a while, e.g. battery sensors.
+
+    **Requirements**
+    - For the instant alert: entities that become `unavailable` when their device is offline. With
+      Zigbee2MQTT, the availability feature must be enabled.
+    - For the daily report: the *Last seen* sensors of Zigbee2MQTT, enabled in Home Assistant
+      (they are disabled by default).
+
+    Each part is optional and only does something once you add actions to it.
+
+    <details>
+    <summary><b>How it works</b></summary>
+
+    1. **Offline:** a selected entity stays `unavailable` for the set time. The offline actions run
+       once per outage, separately for each entity.
+    2. **Back online:** the entity is available again after an outage of at least that time. The
+       back online actions run; shorter dropouts are ignored.
+    3. **Daily report:** at the set time, all sensors with device class `timestamp` and `last_seen`
+       in their entity ID are checked. The report actions run if at least one of them is older than
+       the limit, or has no valid value.
+
+    Restarting Home Assistant or reloading automations resets the waiting time. An outage that
+    began before is not announced instantly, but still shows up in the daily report.
+    </details>
+
+    <details>
+    <summary><b>Variables for your actions</b></summary>
+
+    - `event` — `offline`, `online` or `report`
+    - `devices` — list of the affected device names
+    - `device_names` — the same names as text, separated by commas
+    </details>
+
+    There is no built-in notification: add your own actions, with any conditions you like.
+
+    The daily report was inspired by *Offline detection for Z2M devices with last_seen* by
+    Mr-Groch; independent implementation.
+  domain: automation
+  source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/device_offline_alert.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    instant:
+      name: Instant alert (optional)
+      icon: mdi:power-plug-off
+      description: Important devices, and what happens when one goes offline or comes back.
+      collapsed: true
+      input:
+        critical_entities:
+          name: Important entities (optional)
+          description: One entity per device is enough, e.g. the switch of a smart plug.
+          default: []
+          selector:
+            entity:
+              multiple: true
+        offline_delay:
+          name: Offline after
+          description: >-
+            How long the entity must be unavailable. Zigbee2MQTT itself needs
+            about 10 minutes to notice that a mains-powered device is gone.
+          default:
+            minutes: 15
+          selector:
+            duration:
+        offline_actions:
+          name: Offline actions (optional)
+          default: []
+          selector:
+            action:
+        online_actions:
+          name: Back online actions (optional)
+          default: []
+          selector:
+            action:
+
+    report:
+      name: Daily report (optional)
+      icon: mdi:clipboard-text-clock
+      description: Once a day, list all Zigbee2MQTT devices that have not been seen for a while.
+      collapsed: true
+      input:
+        report_time:
+          name: Report at
+          default: "10:00:00"
+          selector:
+            time:
+        max_age:
+          name: Not seen for
+          description: Battery sensors may report rarely, so avoid values of only a few hours.
+          default: 24
+          selector:
+            number:
+              min: 1
+              max: 720
+              mode: box
+              unit_of_measurement: h
+        excluded_sensors:
+          name: Excluded last seen sensors (optional)
+          description: E.g. of devices that are only plugged in for part of the year.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: sensor
+                  device_class: timestamp
+        report_actions:
+          name: Report actions (optional)
+          default: []
+          selector:
+            action:
+
+variables:
+  offline_delay: !input offline_delay
+  max_age: !input max_age
+  excluded_sensors: !input excluded_sensors
+  event: "{{ trigger.id }}"
+  devices: >-
+    {% set ns = namespace(names=[]) %}
+    {% if trigger.id == 'report' %}
+      {% set limit = now() - timedelta(hours=max_age | float) %}
+      {% for s in states.sensor
+         if 'last_seen' in s.entity_id
+         and s.attributes.get('device_class') == 'timestamp'
+         and s.entity_id not in excluded_sensors %}
+        {% set seen = as_datetime(s.state, none) %}
+        {% if seen is none or seen < limit %}
+          {% set id = device_id(s.entity_id) %}
+          {% set name = (device_attr(id, 'name_by_user') or device_attr(id, 'name')) if id else none %}
+          {% set ns.names = ns.names + [name or s.name] %}
+        {% endif %}
+      {% endfor %}
+    {% elif trigger.entity_id is defined %}
+      {% set id = device_id(trigger.entity_id) %}
+      {% set name = (device_attr(id, 'name_by_user') or device_attr(id, 'name')) if id else none %}
+      {% set ns.names = [name or state_attr(trigger.entity_id, 'friendly_name') or trigger.entity_id] %}
+    {% endif %}
+    {{ ns.names | unique | sort | list }}
+  device_names: "{{ devices | join(', ') }}"
+
+triggers:
+  - trigger: state
+    entity_id: !input critical_entities
+    to: unavailable
+    for: !input offline_delay
+    id: offline
+  - trigger: state
+    entity_id: !input critical_entities
+    from: unavailable
+    id: online
+  - trigger: time
+    at: !input report_time
+    id: report
+
+conditions: []
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: offline
+        sequence: !input offline_actions
+      - conditions:
+          - condition: trigger
+            id: online
+          # Only announce the return if the outage was long enough to be reported.
+          - condition: template
+            value_template: >-
+              {{ trigger.to_state is not none
+                 and trigger.to_state.state != 'unavailable'
+                 and trigger.to_state.last_changed - trigger.from_state.last_changed
+                     >= timedelta(**offline_delay) }}
+        sequence: !input online_actions
+      - conditions:
+          - condition: trigger
+            id: report
+          - condition: template
+            value_template: "{{ devices | count > 0 }}"
+        sequence: !input report_actions
+
+mode: queued
+max: 50
