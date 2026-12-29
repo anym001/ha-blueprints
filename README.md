@@ -13,6 +13,7 @@ without writing YAML.** Every blueprint is validated in CI against Home Assistan
 | [Appliance cycle monitor](#appliance-cycle-monitor) | automation | Power-based start / finishing phase / end tracking with custom actions |
 | [Appliance cleaning reminder](#appliance-cleaning-reminder) | automation | Cycle-based cleaning reminder with a "Cleaned" button |
 | [Device offline alert](#device-offline-alert) | automation | Instant alert for important devices, daily report for the rest |
+| [Low battery alert](#low-battery-alert) | automation | Scheduled check of all batteries with one notification |
 | [Motion-activated lights and scenes](#motion-activated-lights-and-scenes) | automation | Lights or time-of-day scenes on motion |
 
 ## Requirements
@@ -133,6 +134,28 @@ offline_actions:
 An outage that began before a Home Assistant restart is not announced instantly, but still shows up
 in the daily report.
 
+## Low battery alert
+
+Checks **all batteries** in Home Assistant on the weekdays you choose and sends one notification
+that lists the low ones, lowest level first. You can also start a check with a button, and get a
+short confirmation when no battery is low.
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Flow_battery_alert.yaml)
+
+**Requirements**
+
+- Battery entities with device class `battery`; most integrations provide them. They are found
+  automatically, including new ones.
+- A notify action, e.g. of the Home Assistant Companion App.
+- Home Assistant 2026.11 or newer.
+
+**Options:** warning level (default 20 %), excluded batteries (e.g. phones and tablets), time and
+weekdays (default Monday, 10:00), button helper, notify action, notification in Home Assistant,
+title, confirmation text.
+
+Batteries without a value are skipped, so a completely empty battery may not be listed. Use the
+[Device offline alert](#device-offline-alert) for devices that stopped responding.
+
 ## Motion-activated lights and scenes
 
 Turns on lights or one of four time-of-day scenes when motion is detected, and turns them off (or
@@ -168,6 +191,10 @@ an independent implementation.
 The daily report of the device offline alert was inspired by
 [Offline detection for Z2M devices with last_seen](https://community.home-assistant.io/t/offline-detection-for-z2m-devices-with-last-seen/310138)
 by Mr-Groch; it is an independent implementation.
+
+The low battery alert was inspired by
+[Low Battery Notifications & Actions](https://community.home-assistant.io/t/low-battery-notifications-actions/653754)
+by Blacky; it is an independent implementation.
 
 ## License
 
