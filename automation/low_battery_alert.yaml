@@ -1,0 +1,209 @@
+blueprint:
+  name: Low battery alert
+  description: |
+    Checks all batteries in Home Assistant on the weekdays you choose and sends one notification
+    that lists the low ones, or an optional short confirmation when no battery is low.
+
+    **Requirements**
+    - Battery entities with device class `battery`; most integrations provide them. They are found
+      automatically, including new ones.
+    - A notify action, e.g. of the Home Assistant Companion App.
+
+    <details>
+    <summary><b>How it works</b></summary>
+
+    1. **Check:** at the set time on the selected weekdays, or whenever you run the automation
+       manually, e.g. with the `automation.trigger` action from a dashboard.
+    2. **Low:** a battery sensor is at or below the warning level, or a battery binary sensor
+       reports low. Excluded entities are ignored, and each device is listed once.
+    3. **Notification:** the low batteries are listed with the lowest level first. If there are
+       none, the confirmation is sent instead, if enabled.
+
+    Batteries without a value (`unavailable` or `unknown`) are skipped, so a completely empty
+    battery may not be listed. The *Device offline alert* blueprint from the same repository
+    covers devices that stopped responding.
+    </details>
+
+    Inspired by *Low Battery Notifications & Actions* by Blacky; independent implementation.
+  domain: automation
+  source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/low_battery_alert.yaml
+  homeassistant:
+    min_version: 2026.11.0
+  input:
+    batteries:
+      name: Batteries
+      icon: mdi:battery-alert-variant-outline
+      description: Which batteries to check, and when they count as low.
+      collapsed: true
+      input:
+        battery_level:
+          name: Low at or below
+          default: 20
+          selector:
+            number:
+              min: 1
+              max: 100
+              mode: box
+              unit_of_measurement: "%"
+        excluded_batteries:
+          name: Excluded batteries (optional)
+          description: E.g. phones, tablets and other devices that are charged regularly.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain:
+                    - sensor
+                    - binary_sensor
+                  device_class: battery
+
+    schedule:
+      name: Check
+      icon: mdi:calendar-clock
+      description: When to check the batteries.
+      collapsed: true
+      input:
+        check_time:
+          name: Check at
+          default: "10:00:00"
+          selector:
+            time:
+        check_weekdays:
+          name: Weekdays
+          description: Select none to check only when you run the automation manually.
+          default:
+            - mon
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Monday
+                  value: mon
+                - label: Tuesday
+                  value: tue
+                - label: Wednesday
+                  value: wed
+                - label: Thursday
+                  value: thu
+                - label: Friday
+                  value: fri
+                - label: Saturday
+                  value: sat
+                - label: Sunday
+                  value: sun
+
+    notification:
+      name: Notification
+      icon: mdi:bell-ring
+      description: Where to send the result and what it says.
+      collapsed: true
+      input:
+        notify_action:
+          name: Notify action
+          description: >-
+            A notify action or a notify group, e.g. notify.mobile_app_my_phone.
+          default: notify.notify
+          selector:
+            text:
+        persistent_notification:
+          name: Also show in Home Assistant
+          description: Adds the result to the notifications in the sidebar.
+          default: true
+          selector:
+            boolean:
+        title:
+          name: Title
+          default: Battery check
+          selector:
+            text:
+        notify_ok:
+          name: Confirm when no battery is low
+          default: true
+          selector:
+            boolean:
+        ok_message:
+          name: Confirmation text
+          default: No battery is low.
+          visible:
+            field: notify_ok
+            value: true
+          selector:
+            text:
+
+variables:
+  battery_level: !input battery_level
+  excluded_batteries: !input excluded_batteries
+  notify_action: !input notify_action
+  persistent_notification: !input persistent_notification
+  title: !input title
+  notify_ok: !input notify_ok
+  ok_message: !input ok_message
+  # Same tag on every check, so a new result replaces the previous one.
+  tag: "low_battery_{{ this.entity_id | replace('.', '_') }}"
+  # One line per device, lowest level first. Sensors come before binary sensors,
+  # so a device that has both is listed with its level.
+  lines: >-
+    {% set ns = namespace(sensors=[], binary=[], seen=[], lines=[]) %}
+    {% for s in states.sensor
+       if s.attributes.get('device_class') == 'battery'
+       and s.entity_id not in excluded_batteries
+       and is_number(s.state)
+       and s.state | float <= battery_level | float %}
+      {% set ns.sensors = ns.sensors + [(s.state | float, s.entity_id)] %}
+    {% endfor %}
+    {% for s in states.binary_sensor
+       if s.attributes.get('device_class') == 'battery'
+       and s.entity_id not in excluded_batteries
+       and s.state == 'on' %}
+      {% set ns.binary = ns.binary + [(none, s.entity_id)] %}
+    {% endfor %}
+    {% for level, entity in ns.sensors | sort + ns.binary %}
+      {% set id = device_id(entity) %}
+      {% if (id or entity) not in ns.seen %}
+        {% set ns.seen = ns.seen + [id or entity] %}
+        {% set name = (device_attr(id, 'name_by_user') or device_attr(id, 'name')) if id else none %}
+        {% set name = name or state_attr(entity, 'friendly_name') or entity %}
+        {% set suffix = '' if level is none else ' (' ~ level | round | int ~ ' %)' %}
+        {% set ns.lines = ns.lines + ['- ' ~ name ~ suffix] %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.lines }}
+
+triggers:
+  - trigger: time
+    at: !input check_time
+    weekday: !input check_weekdays
+
+conditions: []
+
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ lines | count > 0 or notify_ok }}"
+        sequence:
+          - variables:
+              message: "{{ lines | join('\n') if lines else ok_message }}"
+          - if:
+              - condition: template
+                value_template: "{{ persistent_notification }}"
+            then:
+              - action: persistent_notification.create
+                data:
+                  notification_id: "{{ tag }}"
+                  title: "{{ title }}"
+                  message: "{{ message }}"
+          - action: "{{ notify_action }}"
+            data:
+              title: "{{ title }}"
+              message: "{{ message }}"
+              data:
+                tag: "{{ tag }}"
+    # Nothing to report: remove the result of an earlier check.
+    default:
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: "{{ tag }}"
+
+mode: queued
