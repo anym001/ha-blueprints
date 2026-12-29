@@ -22,11 +22,13 @@ Checks, per blueprint file:
    reference is declared and every declared input is used.
 5. No legacy syntax that Home Assistant still accepts but no longer documents
    (LEGACY_* below). Extend these lists when Home Assistant deprecates more.
-6. With every input filled in (its default, or a placeholder derived from its
+6. No settings without effect: `max` outside queued/parallel mode,
+   `max_exceeded` in restart mode, `continue_on_timeout` without `timeout`.
+7. With every input filled in (its default, or a placeholder derived from its
    selector), the result passes Home Assistant's automation/script config
    schema. This is static: it does not catch unknown entity IDs or runtime
    template errors.
-7. README.md links the blueprint with an import badge.
+8. README.md links the blueprint with an import badge.
 
 Home Assistant references:
 - https://www.home-assistant.io/docs/blueprint/schema/
@@ -126,6 +128,21 @@ def find_legacy_syntax(node: Any, path: str = "", parent_key: str = "") -> list[
             elif key == "scene" and isinstance(value, (str, Input)):
                 found.append(f"{key_path}: use 'action: scene.turn_on' instead of the 'scene:' shorthand")
             found += find_legacy_syntax(value, key_path, key)
+    return found
+
+
+def find_orphan_continue_on_timeout(node: Any, path: str = "") -> list[str]:
+    """Return waits that set `continue_on_timeout` but can never time out."""
+    found: list[str] = []
+    if isinstance(node, list):
+        for i, item in enumerate(node):
+            found += find_orphan_continue_on_timeout(item, f"{path}[{i}]")
+    elif isinstance(node, dict):
+        if "continue_on_timeout" in node and "timeout" not in node:
+            found.append(f"{path}: 'continue_on_timeout' has no effect without 'timeout'")
+        for key, value in node.items():
+            if key not in DATA_KEYS:
+                found += find_orphan_continue_on_timeout(value, f"{path}.{key}" if path else str(key))
     return found
 
 
@@ -236,6 +253,19 @@ def check_legacy(body: dict[str, Any], domain: str) -> list[str]:
     return errors
 
 
+def check_no_effect(body: dict[str, Any]) -> list[str]:
+    """Settings Home Assistant accepts but ignores in the given context."""
+    errors: list[str] = []
+    mode = body.get("mode", "single")
+    # A mode set through an input is only known at runtime.
+    if isinstance(mode, str):
+        if "max" in body and mode not in ("queued", "parallel"):
+            errors.append(f"'max' has no effect with 'mode: {mode}'")
+        if "max_exceeded" in body and mode == "restart":
+            errors.append("'max_exceeded' has no effect with 'mode: restart'")
+    return errors + find_orphan_continue_on_timeout(body)
+
+
 def check_readme(domain: str, path: Path) -> list[str]:
     if not path.is_relative_to(ROOT) or not README.exists():
         return []
@@ -274,6 +304,7 @@ def validate(path: Path) -> list[str]:
     input_errors = check_inputs(blueprint, body)
     errors += input_errors
     errors += check_legacy(body, domain)
+    errors += check_no_effect(body)
     errors += check_readme(domain, path)
 
     # Substitution needs every !input to be declared.
