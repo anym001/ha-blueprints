@@ -1,13 +1,15 @@
 blueprint:
   name: Low battery alert
   description: |
-    Checks all batteries in Home Assistant on the weekdays you choose and sends one notification
-    that lists the low ones, or an optional short confirmation when no battery is low.
+    Checks all batteries in Home Assistant on the weekdays you choose and runs **your own actions**
+    once if some are low, with a list of them. Other actions can run when no battery is low, e.g.
+    as a short confirmation.
 
     **Requirements**
     - Battery entities with device class `battery`; most integrations provide them. They are found
       automatically, including new ones.
-    - A notify action, e.g. of the Home Assistant Companion App.
+
+    Both action fields are optional; the check only does something once you add actions.
 
     <details>
     <summary><b>How it works</b></summary>
@@ -16,13 +18,24 @@ blueprint:
        manually, e.g. with the `automation.trigger` action from a dashboard.
     2. **Low:** a battery sensor is at or below the warning level, or a battery binary sensor
        reports low. Excluded entities are ignored, and each device is listed once.
-    3. **Notification:** the low batteries are listed with the lowest level first. If there are
-       none, the confirmation is sent instead, if enabled.
+    3. **Actions:** the low battery actions run once for all low batteries together. If there are
+       none, the actions for no low battery run instead.
 
     Batteries without a value (`unavailable` or `unknown`) are skipped, so a completely empty
     battery may not be listed. The *Device offline alert* blueprint from the same repository
     covers devices that stopped responding.
     </details>
+
+    <details>
+    <summary><b>Variables for your actions</b></summary>
+
+    - `event` — `low` or `ok`
+    - `battery_list` — one line per low battery with its level, lowest first, e.g. `- Door (12 %)`
+    - `devices` — list of the affected device names
+    - `device_names` — the same names as text, separated by commas
+    </details>
+
+    There is no built-in notification: add your own actions, with any conditions you like.
 
     Inspired by *Low Battery Notifications & Actions* by Blacky; independent implementation.
   domain: automation
@@ -93,58 +106,31 @@ blueprint:
                 - label: Sunday
                   value: sun
 
-    notification:
-      name: Notification
+    results:
+      name: Actions
       icon: mdi:bell-ring
-      description: Where to send the result and what it says.
+      description: What happens after a check.
       collapsed: true
       input:
-        notify_action:
-          name: Notify action
-          description: >-
-            A notify action or a notify group, e.g. notify.mobile_app_my_phone.
-          default: notify.notify
+        low_actions:
+          name: Low battery actions (optional)
+          default: []
           selector:
-            text:
-        persistent_notification:
-          name: Also show in Home Assistant
-          description: Adds the result to the notifications in the sidebar.
-          default: true
+            action:
+        ok_actions:
+          name: No low battery actions (optional)
+          description: E.g. a confirmation that all batteries are fine.
+          default: []
           selector:
-            boolean:
-        title:
-          name: Title
-          default: Battery check
-          selector:
-            text:
-        notify_ok:
-          name: Confirm when no battery is low
-          default: true
-          selector:
-            boolean:
-        ok_message:
-          name: Confirmation text
-          default: No battery is low.
-          visible:
-            field: notify_ok
-            value: true
-          selector:
-            text:
+            action:
 
 variables:
   battery_level: !input battery_level
   excluded_batteries: !input excluded_batteries
-  notify_action: !input notify_action
-  persistent_notification: !input persistent_notification
-  title: !input title
-  notify_ok: !input notify_ok
-  ok_message: !input ok_message
-  # Same tag on every check, so a new result replaces the previous one.
-  tag: "low_battery_{{ this.entity_id | replace('.', '_') }}"
-  # One line per device, lowest level first. Sensors come before binary sensors,
+  # One entry per device, lowest level first. Sensors come before binary sensors,
   # so a device that has both is listed with its level.
-  lines: >-
-    {% set ns = namespace(sensors=[], binary=[], seen=[], lines=[]) %}
+  batteries: >-
+    {% set ns = namespace(sensors=[], binary=[], seen=[], result=[]) %}
     {% for s in states.sensor
        if s.attributes.get('device_class') == 'battery'
        and s.entity_id not in excluded_batteries
@@ -164,11 +150,18 @@ variables:
         {% set ns.seen = ns.seen + [id or entity] %}
         {% set name = (device_attr(id, 'name_by_user') or device_attr(id, 'name')) if id else none %}
         {% set name = name or state_attr(entity, 'friendly_name') or entity %}
-        {% set suffix = '' if level is none else ' (' ~ level | round | int ~ ' %)' %}
-        {% set ns.lines = ns.lines + ['- ' ~ name ~ suffix] %}
+        {% set level = none if level is none else level | round | int %}
+        {% set ns.result = ns.result + [{'name': name, 'level': level}] %}
       {% endif %}
     {% endfor %}
-    {{ ns.lines }}
+    {{ ns.result }}
+  event: "{{ 'low' if batteries else 'ok' }}"
+  devices: "{{ batteries | map(attribute='name') | list }}"
+  device_names: "{{ devices | join(', ') }}"
+  battery_list: >-
+    {% for b in batteries -%}
+      - {{ b.name }}{{ '' if b.level is none else ' (' ~ b.level ~ ' %)' }}{{ '' if loop.last else '\n' }}
+    {%- endfor %}
 
 triggers:
   - trigger: time
@@ -178,32 +171,10 @@ triggers:
 conditions: []
 
 actions:
-  - choose:
-      - conditions:
-          - condition: template
-            value_template: "{{ lines | count > 0 or notify_ok }}"
-        sequence:
-          - variables:
-              message: "{{ lines | join('\n') if lines else ok_message }}"
-          - if:
-              - condition: template
-                value_template: "{{ persistent_notification }}"
-            then:
-              - action: persistent_notification.create
-                data:
-                  notification_id: "{{ tag }}"
-                  title: "{{ title }}"
-                  message: "{{ message }}"
-          - action: "{{ notify_action }}"
-            data:
-              title: "{{ title }}"
-              message: "{{ message }}"
-              data:
-                tag: "{{ tag }}"
-    # Nothing to report: remove the result of an earlier check.
-    default:
-      - action: persistent_notification.dismiss
-        data:
-          notification_id: "{{ tag }}"
+  - if:
+      - condition: template
+        value_template: "{{ event == 'low' }}"
+    then: !input low_actions
+    else: !input ok_actions
 
 mode: queued
