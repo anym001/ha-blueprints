@@ -89,6 +89,12 @@ marking, the minimum version for `visible`); this is the part it can't check:
 - **Inputs:** a short `name`; a `description` only when the name isn't
   self-explanatory. Mark optional inputs with "(optional)" in the name and say
   what the disabled value is ("0 = disabled").
+- **Notifications:** blueprints don't send any themselves. Each event gets an
+  optional input with an `action` selector, so users pick the target, texts and
+  conditions in the editor. Pass what they need as variables (`event` plus the
+  data, named the same across blueprints) and list these in the "Variables for
+  your actions" block. If a notification needs wiring (buttons, tags), ship
+  working actions as the input's default, using `notify.notify`.
 - **Required inputs** end their name with ` *` and use `default: ""`. Home
   Assistant only lets a section collapse when every input in it has a default;
   an empty string keeps that possible and still makes a forgotten entity or

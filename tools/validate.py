@@ -24,11 +24,15 @@ Checks, per blueprint file:
    (LEGACY_* below). Extend these lists when Home Assistant deprecates more.
 6. No settings without effect: `max` outside queued/parallel mode,
    `max_exceeded` in restart mode, `continue_on_timeout` without `timeout`.
-7. With every input filled in (its default, or a placeholder derived from its
+7. No built-in notifications: the body calls no notify or
+   persistent_notification action, no mobile_app device action and no action
+   whose name comes from a template or input. Users add their own actions
+   through an `action` selector instead.
+8. With every input filled in (its default, or a placeholder derived from its
    selector), the result passes Home Assistant's automation/script config
    schema. This is static: it does not catch unknown entity IDs or runtime
    template errors.
-8. README.md links the blueprint with an import badge.
+9. README.md links the blueprint with an import badge.
 
 Home Assistant references:
 - https://www.home-assistant.io/docs/blueprint/schema/
@@ -95,6 +99,8 @@ LEGACY_KEYS = {
 }
 # Keys whose values are free-form data, not automation syntax.
 DATA_KEYS = {"data", "data_template", "event_data", "variables", "trigger_variables", "target", "metadata"}
+# Actions that only the user adds, through an input with an `action` selector.
+NOTIFY_DOMAINS = ("notify", "persistent_notification")
 TRIGGER_LIST_KEYS = {"triggers", "trigger", "wait_for_trigger"}
 
 
@@ -143,6 +149,26 @@ def find_orphan_continue_on_timeout(node: Any, path: str = "") -> list[str]:
         for key, value in node.items():
             if key not in DATA_KEYS:
                 found += find_orphan_continue_on_timeout(value, f"{path}.{key}" if path else str(key))
+    return found
+
+
+def find_notifications(node: Any, path: str = "") -> list[str]:
+    """Return built-in notifications; input defaults are not part of the body."""
+    found: list[str] = []
+    if isinstance(node, list):
+        for i, item in enumerate(node):
+            found += find_notifications(item, f"{path}[{i}]")
+    elif isinstance(node, dict):
+        action = node.get("action")
+        if isinstance(action, Input) or (isinstance(action, str) and "{" in action):
+            found.append(f"{path}: the action name must be fixed; use an input with an action selector instead")
+        elif isinstance(action, str) and action.split(".")[0] in NOTIFY_DOMAINS:
+            found.append(f"{path}: built-in notification '{action}'; use an input with an action selector instead")
+        if node.get("domain") == "mobile_app" and "device_id" in node:
+            found.append(f"{path}: built-in mobile_app notification; use an input with an action selector instead")
+        for key, value in node.items():
+            if key not in DATA_KEYS:
+                found += find_notifications(value, f"{path}.{key}" if path else str(key))
     return found
 
 
@@ -305,6 +331,7 @@ def validate(path: Path) -> list[str]:
     errors += input_errors
     errors += check_legacy(body, domain)
     errors += check_no_effect(body)
+    errors += find_notifications(body)
     errors += check_readme(domain, path)
 
     # Substitution needs every !input to be declared.
