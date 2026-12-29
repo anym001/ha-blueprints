@@ -2,25 +2,42 @@ blueprint:
   name: Appliance cleaning reminder
   description: |
     Reminds you to clean an appliance (dishwasher, washing machine, dryer, …) once a cycle counter
-    reaches a threshold, and repeats the reminder every X cycles. The notification has a
-    **Cleaned** button that resets the counter and clears the notification on all devices.
+    reaches a threshold, and repeats the reminder every X cycles. **Your own actions** run for each
+    reminder; the prefilled ones send a notification with a **Cleaned** button that resets the
+    counter.
 
     **Requirements**
     - A `counter` that is incremented once per cycle, e.g. by the *Appliance cycle monitor*
       blueprint from the same repository.
-    - The Home Assistant Companion App: the notify action must be a `mobile_app` action or a
-      notify group of such devices. Buttons and clearing don't work with other notify integrations.
+    - For the **Cleaned** button: the Home Assistant Companion App. Buttons and clearing don't work
+      with other notify integrations.
 
     Inputs marked with * are required.
 
     <details>
     <summary><b>How it works</b></summary>
 
-    Each time the counter changes, the reminder is sent if the count is at or above the first
-    reminder, on the repeat interval, and not above the last reminder. Tapping **Cleaned** resets
-    the counter and removes the notification from every device. Several instances can run side by
-    side: the button and the notification tag are derived from the counter.
+    1. **Reminder:** each time the counter changes, the reminder actions run if the count is at or
+       above the first reminder, on the repeat interval, and not above the last reminder.
+    2. **Cleaned:** tapping the button resets the counter and runs the cleaned actions. The
+       prefilled ones remove the notification from every device.
+
+    Several instances can run side by side: the button and the notification tag are derived from
+    the counter.
     </details>
+
+    <details>
+    <summary><b>Variables for your actions</b></summary>
+
+    - `device_name` — the name you set below
+    - `event` — `reminder` or `cleaned`
+    - `cycles` — cycles since the last cleaning
+    - `action_id` — action of the **Cleaned** button; a button with this action resets the counter
+    - `tag` — notification tag, to replace or clear the notification
+    </details>
+
+    The prefilled actions use `notify.notify`. Replace it with your own notify action or a notify
+    group in both action fields, and change the texts as you like.
   domain: automation
   source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/appliance_cleaning_reminder.yaml
   homeassistant:
@@ -42,7 +59,7 @@ blueprint:
                 - domain: counter
         device_name:
           name: Appliance name *
-          description: Used as the notification title.
+          description: Available as `device_name` in your actions.
           default: ""
           selector:
             text:
@@ -82,31 +99,38 @@ blueprint:
               mode: box
               unit_of_measurement: cycles
 
-    notification:
-      name: Notification
+    results:
+      name: Actions
       icon: mdi:bell-ring
-      description: Where to send the reminder and what it says.
+      description: What happens on a reminder and after cleaning.
       collapsed: true
       input:
-        notify_action:
-          name: Notify action
-          description: >-
-            A mobile_app notify action or a notify group of mobile_app devices,
-            e.g. notify.mobile_app_my_phone.
-          default: notify.notify
+        reminder_actions:
+          name: Reminder actions (optional)
+          description: "Keep `tag` and `action_id` in the data, or the Cleaned button stops working."
+          default:
+            - action: notify.notify
+              data:
+                title: "{{ device_name }}"
+                message: "{{ cycles }} cycles reached – please clean!"
+                data:
+                  tag: "{{ tag }}"
+                  actions:
+                    - action: "{{ action_id }}"
+                      title: Cleaned ✓
           selector:
-            text:
-        message:
-          name: Message
-          description: "Notification text. {{ cycles }} is replaced by the current count."
-          default: "{{ cycles }} cycles reached – please clean!"
+            action:
+        cleaned_actions:
+          name: Cleaned actions (optional)
+          description: Use the same notify action as above, so the notification is cleared everywhere.
+          default:
+            - action: notify.notify
+              data:
+                message: clear_notification
+                data:
+                  tag: "{{ tag }}"
           selector:
-            text:
-        button_title:
-          name: Button label
-          default: Cleaned ✓
-          selector:
-            text:
+            action:
 
 trigger_variables:
   counter_entity: !input counter_entity
@@ -116,10 +140,11 @@ variables:
   threshold: !input threshold
   interval: !input interval
   max_cycles: !input max_cycles
-  notify_action: !input notify_action
-  button_title: !input button_title
   action_id: "CLEANED_{{ counter_entity | replace('.', '_') | upper }}"
   tag: "clean_{{ counter_entity | replace('.', '_') }}"
+  event: "{{ 'cleaned' if trigger.id == 'cleaned' else 'reminder' }}"
+  cycles: >-
+    {{ (trigger.to_state.state if trigger.id == 'counter' else states(counter_entity)) | int(0) }}
 
 triggers:
   - trigger: state
@@ -141,23 +166,10 @@ actions:
             id: counter
           - condition: template
             value_template: >-
-              {% set n = trigger.to_state.state | int(0) %}
-              {{ n >= threshold
-                 and (n - threshold) % interval == 0
-                 and (max_cycles | int == 0 or n <= max_cycles) }}
-        sequence:
-          - variables:
-              cycles: "{{ trigger.to_state.state | int(0) }}"
-              message: !input message
-          - action: "{{ notify_action }}"
-            data:
-              title: "{{ device_name }}"
-              message: "{{ message }}"
-              data:
-                tag: "{{ tag }}"
-                actions:
-                  - action: "{{ action_id }}"
-                    title: "{{ button_title }}"
+              {{ cycles >= threshold
+                 and (cycles - threshold) % interval == 0
+                 and (max_cycles | int == 0 or cycles <= max_cycles) }}
+        sequence: !input reminder_actions
       - conditions:
           - condition: trigger
             id: cleaned
@@ -165,10 +177,6 @@ actions:
           - action: counter.reset
             target:
               entity_id: "{{ counter_entity }}"
-          - action: "{{ notify_action }}"
-            data:
-              message: clear_notification
-              data:
-                tag: "{{ tag }}"
+          - sequence: !input cleaned_actions
 
 mode: queued

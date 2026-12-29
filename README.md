@@ -13,7 +13,7 @@ without writing YAML.** Every blueprint is validated in CI against Home Assistan
 | [Appliance cycle monitor](#appliance-cycle-monitor) | automation | Power-based start / finishing phase / end tracking with custom actions |
 | [Appliance cleaning reminder](#appliance-cleaning-reminder) | automation | Cycle-based cleaning reminder with a "Cleaned" button |
 | [Device offline alert](#device-offline-alert) | automation | Instant alert for important devices, daily report for the rest |
-| [Low battery alert](#low-battery-alert) | automation | Scheduled check of all batteries with one notification |
+| [Low battery alert](#low-battery-alert) | automation | Scheduled check of all batteries with custom actions |
 | [Motion-activated lights and scenes](#motion-activated-lights-and-scenes) | automation | Lights or time-of-day scenes on motion |
 
 ## Requirements
@@ -89,8 +89,9 @@ to "Counters to increment on start".
 ## Appliance cleaning reminder
 
 Reminds you to clean an appliance (dishwasher, washing machine, …) once a cycle counter reaches a
-threshold, and repeats every X cycles. The notification has a **Cleaned** button that resets the
-counter and clears the notification on all devices.
+threshold, and repeats every X cycles. Your own actions run for each reminder; the prefilled ones
+send a notification with a **Cleaned** button that resets the counter and clears the notification on
+all devices.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Fappliance_cleaning_reminder.yaml)
 
@@ -98,12 +99,34 @@ counter and clears the notification on all devices.
 
 - A `counter` entity that is incremented once per cycle (e.g. by an automation that watches the
   appliance's power draw or state).
-- The Home Assistant Companion App. The notify action must be a `mobile_app` action or a notify
-  group of such devices; buttons and clearing don't work with other notify integrations.
+- For the **Cleaned** button: the Home Assistant Companion App. Buttons and clearing don't work with
+  other notify integrations.
 
 **Options:** counter, appliance name, first reminder (default 30), repeat interval (default 5),
-last reminder (0 = unlimited), notify action, message text (`{{ cycles }}` = current count),
-button label.
+last reminder (0 = unlimited), reminder actions, cleaned actions.
+
+**Custom actions:** both action fields are prefilled with `notify.notify`. Replace it with your own
+notify action or a notify group in both fields. The variables `device_name`, `event` (`reminder` /
+`cleaned`), `cycles`, `action_id` and `tag` are available. The button needs `action_id` and `tag`:
+
+```yaml
+reminder_actions:
+  - action: notify.mobile_app_alex_phone
+    data:
+      title: "{{ device_name }}"
+      message: "{{ cycles }} cycles reached – please clean!"
+      data:
+        tag: "{{ tag }}"
+        actions:
+          - action: "{{ action_id }}"
+            title: Cleaned ✓
+cleaned_actions:
+  - action: notify.mobile_app_alex_phone
+    data:
+      message: clear_notification
+      data:
+        tag: "{{ tag }}"
+```
 
 ## Device offline alert
 
@@ -136,9 +159,9 @@ in the daily report.
 
 ## Low battery alert
 
-Checks **all batteries** in Home Assistant on the weekdays you choose and sends one notification
-that lists the low ones, lowest level first, or an optional short confirmation when no battery is
-low.
+Checks **all batteries** in Home Assistant on the weekdays you choose and runs your own actions once
+if some are low, with a list of them. Other actions can run when no battery is low, e.g. as a short
+confirmation.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Flow_battery_alert.yaml)
 
@@ -146,12 +169,22 @@ low.
 
 - Battery entities with device class `battery`; most integrations provide them. They are found
   automatically, including new ones.
-- A notify action, e.g. of the Home Assistant Companion App.
 - Home Assistant 2026.11 or newer.
 
 **Options:** warning level (default 20 %), excluded batteries (e.g. phones and tablets), time and
-weekdays (default Monday, 10:00), notify action, notification in Home Assistant, title,
-confirmation text.
+weekdays (default Monday, 10:00), actions for low batteries, actions for no low battery.
+
+**Custom actions:** there is no built-in notification. The variables `event` (`low` / `ok`),
+`battery_list` (one line per battery with its level, lowest first), `devices` (list) and
+`device_names` (text) are available. Example for the low battery actions:
+
+```yaml
+low_actions:
+  - action: notify.mobile_app_alex_phone
+    data:
+      title: Low batteries
+      message: "{{ battery_list }}"
+```
 
 To check right away, run the automation manually, e.g. with the `automation.trigger` action from a
 dashboard button.
