@@ -137,8 +137,8 @@ in the daily report.
 ## Low battery alert
 
 Checks **all batteries** in Home Assistant on the weekdays you choose and sends one notification
-that lists the low ones, lowest level first. You can also start a check with a button, and get a
-short confirmation when no battery is low.
+that lists the low ones, lowest level first, or an optional short confirmation when no battery is
+low.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Flow_battery_alert.yaml)
 
@@ -150,8 +150,11 @@ short confirmation when no battery is low.
 - Home Assistant 2026.11 or newer.
 
 **Options:** warning level (default 20 %), excluded batteries (e.g. phones and tablets), time and
-weekdays (default Monday, 10:00), button helper, notify action, notification in Home Assistant,
-title, confirmation text.
+weekdays (default Monday, 10:00), notify action, notification in Home Assistant, title,
+confirmation text.
+
+To check right away, run the automation manually, e.g. with the `automation.trigger` action from a
+dashboard button.
 
 Batteries without a value are skipped, so a completely empty battery may not be listed. Use the
 [Device offline alert](#device-offline-alert) for devices that stopped responding.

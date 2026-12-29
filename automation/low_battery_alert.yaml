@@ -2,8 +2,7 @@ blueprint:
   name: Low battery alert
   description: |
     Checks all batteries in Home Assistant on the weekdays you choose and sends one notification
-    that lists the low ones. You can also start a check with a button, and get a short
-    confirmation when no battery is low.
+    that lists the low ones, or an optional short confirmation when no battery is low.
 
     **Requirements**
     - Battery entities with device class `battery`; most integrations provide them. They are found
@@ -13,8 +12,8 @@ blueprint:
     <details>
     <summary><b>How it works</b></summary>
 
-    1. **Check:** at the set time on the selected weekdays, when the button is pressed, or when you
-       run the automation manually.
+    1. **Check:** at the set time on the selected weekdays, or whenever you run the automation
+       manually, e.g. with the `automation.trigger` action from a dashboard.
     2. **Low:** a battery sensor is at or below the warning level, or a battery binary sensor
        reports low. Excluded entities are ignored, and each device is listed once.
     3. **Notification:** the low batteries are listed with the lowest level first. If there are
@@ -72,7 +71,7 @@ blueprint:
             time:
         check_weekdays:
           name: Weekdays
-          description: Select none to check only with the button.
+          description: Select none to check only when you run the automation manually.
           default:
             - mon
           selector:
@@ -93,14 +92,6 @@ blueprint:
                   value: sat
                 - label: Sunday
                   value: sun
-        check_button:
-          name: Button (optional)
-          description: Button helper (input_button) that starts a check right away.
-          default: []
-          selector:
-            entity:
-              filter:
-                - domain: input_button
 
     notification:
       name: Notification
@@ -183,13 +174,6 @@ triggers:
   - trigger: time
     at: !input check_time
     weekday: !input check_weekdays
-  # Any press; ignore the button coming back after a restart.
-  - trigger: state
-    entity_id: !input check_button
-    not_from: unavailable
-    not_to:
-      - unavailable
-      - unknown
 
 conditions: []
 
