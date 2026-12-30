@@ -15,6 +15,7 @@ without writing YAML.** Every blueprint is validated in CI against Home Assistan
 | [Device offline alert](#device-offline-alert) | automation | Instant alert for important devices, daily report for the rest |
 | [Low battery alert](#low-battery-alert) | automation | Scheduled check of all batteries with custom actions |
 | [Motion-activated lights and scenes](#motion-activated-lights-and-scenes) | automation | Lights or time-of-day scenes on motion |
+| [Zone alert](#zone-alert) | automation | Custom actions when a person arrives in or leaves a zone |
 
 ## Requirements
 
@@ -200,6 +201,35 @@ entities. Requires Home Assistant 2026.11 or newer.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Fmotion_lights.yaml)
 
+## Zone alert
+
+Runs your own actions when a person **arrives in** or **leaves** one of the zones you choose, e.g.
+home or work. A short stay time filters out GPS jumps, so a position that is briefly wrong causes no
+alert.
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fanym001%2Fha-blueprints%2Fblob%2Fmain%2Fautomation%2Fzone_alert.yaml)
+
+**Requirements**
+
+- A person with at least one device tracker, e.g. from the Home Assistant Companion App.
+- Home Assistant 2026.11 or newer.
+
+**Options:** person, zones (default home), stay time (default 3 minutes), conditions, arrived
+actions, left actions. Create one automation per person.
+
+**Custom actions:** there is no built-in notification. The variables `event` (`arrived` / `left`),
+`person_name`, `zones` (list) and `zone_names` (text) are available. Example for the arrived actions:
+
+```yaml
+arrived_actions:
+  - action: notify.mobile_app_alex_phone
+    data:
+      title: "{{ person_name }} has arrived"
+      message: "{{ person_name }} is now in: {{ zone_names }}"
+```
+
+Restarting Home Assistant during the stay time discards that arrival or departure.
+
 ## Contributing
 
 Bug reports and pull requests are welcome. The conventions are in [CLAUDE.md](CLAUDE.md). Run the
@@ -231,6 +261,10 @@ by Mr-Groch; it is an independent implementation.
 The low battery alert was inspired by
 [Low Battery Notifications & Actions](https://community.home-assistant.io/t/low-battery-notifications-actions/653754)
 by Blacky; it is an independent implementation.
+
+The zone alert was inspired by
+[Zone Notification Extended](https://community.home-assistant.io/t/zone-notification-extended/538732)
+by panhans; it is an independent implementation.
 
 ## License
 
