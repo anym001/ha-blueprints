@@ -1,0 +1,188 @@
+blueprint:
+  name: Zone alert
+  description: |
+    Runs **your own actions** when a person arrives in or leaves one of the zones you choose, e.g.
+    home or work. A short stay time filters out GPS jumps, so a position that is briefly wrong
+    causes no alert.
+
+    **Requirements**
+    - A person with at least one device tracker, e.g. from the Home Assistant Companion App.
+
+    Inputs marked with * are required. Both action fields are optional; the automation only does
+    something once you add actions. Create one automation per person.
+
+    <details>
+    <summary><b>How it works</b></summary>
+
+    1. **Change:** the person enters or leaves one of the selected zones.
+    2. **Stay time:** the automation waits until nothing has changed for the stay time. Each further
+       change restarts the wait; a location that is not available pauses it.
+    3. **Compare:** the zones are compared with those before the first change. If they are the same,
+       e.g. after a GPS jump, nothing happens.
+    4. **Actions:** if your conditions are met, the left actions run and then the arrived actions. A
+       person who goes straight from one zone to another triggers both.
+
+    Restarting Home Assistant or reloading automations while the automation waits discards that
+    change. Changes while your actions are running are not noticed, so avoid long delays in them.
+    </details>
+
+    <details>
+    <summary><b>Variables for your actions</b></summary>
+
+    - `event` — `arrived` or `left`
+    - `person_name` — name of the person
+    - `zones` — list of the names of the zones that were entered or left
+    - `zone_names` — the same names as text, separated by commas
+    </details>
+
+    There is no built-in notification: add your own actions, with any conditions you like.
+
+    Inspired by *Zone Notification Extended* by panhans; independent implementation.
+  domain: automation
+  source_url: https://github.com/anym001/ha-blueprints/blob/main/automation/zone_alert.yaml
+  homeassistant:
+    min_version: 2026.11.0
+  input:
+    presence:
+      name: Person and zones
+      icon: mdi:map-marker-account
+      description: Who to watch, and in which zones.
+      collapsed: true
+      input:
+        person_entity:
+          name: Person *
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: person
+        watched_zones:
+          name: Zones
+          default:
+            - zone.home
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: zone
+
+    detection:
+      name: Detection
+      icon: mdi:timer-sand
+      description: When an arrival or departure counts.
+      collapsed: true
+      input:
+        stay_time:
+          name: Stay time
+          description: How long the person must stay in or out of a zone.
+          default:
+            minutes: 3
+          selector:
+            duration:
+        extra_conditions:
+          name: Conditions (optional)
+          description: Checked after the stay time, for arrivals and departures.
+          default: []
+          selector:
+            condition:
+
+    results:
+      name: Actions
+      icon: mdi:bell-ring
+      description: What happens when the person arrives or leaves.
+      collapsed: true
+      input:
+        arrived_actions:
+          name: Arrived actions (optional)
+          default: []
+          selector:
+            action:
+        left_actions:
+          name: Left actions (optional)
+          default: []
+          selector:
+            action:
+
+variables:
+  person_entity: !input person_entity
+  watched_zones: !input watched_zones
+  person_name: "{{ state_attr(person_entity, 'friendly_name') or person_entity }}"
+  # Selected zones the person was in before the change. A manual run has no
+  # change, so it compares the current zones with themselves and does nothing.
+  zones_before: >-
+    {% set state = trigger.from_state if trigger.from_state is defined else states[person_entity] %}
+    {% set current = (state.attributes.get('in_zones') or []) if state else [] %}
+    {{ watched_zones | select('in', current) | list }}
+  zones_after: "{{ zones_before }}"
+
+triggers:
+  - trigger: state
+    entity_id: !input person_entity
+    attribute: in_zones
+
+conditions:
+  # Ignore other zones and a location that has only just become available,
+  # e.g. after a restart. A location that gets lost is handled below.
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.to_state is not none
+         and trigger.from_state.state not in ['unknown', 'unavailable']
+         and watched_zones | select('in', trigger.to_state.attributes.get('in_zones') or []) | list
+             != zones_before }}
+
+actions:
+  - repeat:
+      sequence:
+        - wait_template: "{{ has_value(person_entity) }}"
+        - variables:
+            zones_after: >-
+              {{ watched_zones | select('in', state_attr(person_entity, 'in_zones') or []) | list }}
+        - wait_template: >-
+            {{ not has_value(person_entity)
+               or watched_zones | select('in', state_attr(person_entity, 'in_zones') or []) | list
+                  != zones_after }}
+          timeout: !input stay_time
+      until:
+        - condition: template
+          value_template: "{{ not wait.completed }}"
+  - condition: template
+    value_template: "{{ zones_after != zones_before }}"
+  - condition: and
+    conditions: !input extra_conditions
+  - variables:
+      zones_left: "{{ zones_before | reject('in', zones_after) | list }}"
+      zones_entered: "{{ zones_after | reject('in', zones_before) | list }}"
+  - if:
+      - condition: template
+        value_template: "{{ zones_left | count > 0 }}"
+    then:
+      - variables:
+          event: left
+          zones: >-
+            {% set ns = namespace(names=[]) %}
+            {% for zone in zones_left %}
+              {% set ns.names = ns.names + [state_attr(zone, 'friendly_name') or zone] %}
+            {% endfor %}
+            {{ ns.names }}
+          zone_names: "{{ zones | join(', ') }}"
+      - sequence: !input left_actions
+  - if:
+      - condition: template
+        value_template: "{{ zones_entered | count > 0 }}"
+    then:
+      - variables:
+          event: arrived
+          zones: >-
+            {% set ns = namespace(names=[]) %}
+            {% for zone in zones_entered %}
+              {% set ns.names = ns.names + [state_attr(zone, 'friendly_name') or zone] %}
+            {% endfor %}
+            {{ ns.names }}
+          zone_names: "{{ zones | join(', ') }}"
+      - sequence: !input arrived_actions
+
+# One run follows the person until the location is stable again; further
+# changes belong to that run and must not start another one.
+mode: single
+max_exceeded: silent
